@@ -1,0 +1,117 @@
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { readFile } from "node:fs/promises";
+import { WebSocketServer, type WebSocket } from "ws";
+import { lighthouseCase, type Case } from "./case.ts";
+import { Game, type GameEvent, type Inbound } from "./game.ts";
+import type { Brain } from "./brain.ts";
+
+function escapeXml(s: string): string {
+  return s.replace(/[<>&"']/g, (ch) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[ch]!);
+}
+
+export function twiml(c: Case, wsUrl: string): string {
+  const v = c.operatorVoice;
+  return (
+    `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<Response><Connect>` +
+    `<ConversationRelay url="${escapeXml(wsUrl)}" welcomeGreeting="${escapeXml(`${c.title}. ${c.briefing}`)}" ` +
+    `ttsProvider="${v.provider}" voice="${v.voice}" language="${v.language}" ` +
+    `dtmfDetection="true" interruptible="any" welcomeGreetingInterruptible="any" />` +
+    `</Connect></Response>`
+  );
+}
+
+export interface ServerOptions {
+  brain: Brain;
+  publicHost?: string;
+  case?: Case;
+}
+
+/** Live case board: every connected browser gets every game event. */
+class Board {
+  private clients = new Set<ServerResponse>();
+  add(res: ServerResponse) {
+    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
+    res.write(": connected\n\n");
+    this.clients.add(res);
+    res.on("close", () => this.clients.delete(res));
+  }
+  push(callId: string, e: GameEvent) {
+    const data = `data: ${JSON.stringify({ callId, ...e })}\n\n`;
+    for (const c of this.clients) c.write(data);
+  }
+}
+
+export function startServer(opts: ServerOptions, port = Number(process.env.PORT ?? 8080)) {
+  const theCase = opts.case ?? lighthouseCase;
+  const board = new Board();
+
+  const http = createServer(async (req: IncomingMessage, res: ServerResponse) => {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    if (url.pathname === "/twiml") {
+      const host = opts.publicHost ?? req.headers["x-forwarded-host"] ?? req.headers.host;
+      res.writeHead(200, { "content-type": "text/xml" });
+      res.end(twiml(theCase, `wss://${host}/relay`));
+      return;
+    }
+    if (url.pathname === "/events") return board.add(res);
+    if (url.pathname === "/case.json") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          title: theCase.title,
+          suspects: theCase.suspects.map((s) => ({
+            id: s.id,
+            digit: s.digit,
+            name: s.name,
+            role: s.role,
+            clues: s.clues.map((c) => ({ id: c.id, note: c.note })),
+          })),
+        }),
+      );
+      return;
+    }
+    if (url.pathname === "/" || url.pathname === "/board") {
+      const html = await readFile(new URL("../public/board.html", import.meta.url), "utf8");
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(html);
+      return;
+    }
+    if (url.pathname === "/health") {
+      res.writeHead(200).end("ok");
+      return;
+    }
+    res.writeHead(404).end("not found");
+  });
+
+  const wss = new WebSocketServer({ server: http, path: "/relay" });
+  wss.on("connection", (ws: WebSocket) => {
+    let callId = `call-${Date.now().toString(36)}`;
+    const game = new Game(theCase, opts.brain, {
+      send: (msg) => {
+        if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+      },
+      onEvent: (e) => board.push(callId, e),
+    });
+    ws.on("message", (raw) => {
+      let msg: Inbound;
+      try {
+        msg = JSON.parse(raw.toString());
+      } catch {
+        return;
+      }
+      if (msg.type === "setup" && typeof msg.callSid === "string") callId = msg.callSid;
+      if (msg.type === "error") console.error("relay error:", msg.description);
+      game.handle(msg).catch((err) => console.error(err));
+    });
+  });
+
+  http.listen(port);
+  return { http, wss, port };
+}
+
+if (import.meta.main) {
+  const { ClaudeBrain } = await import("./claude.ts");
+  const { port } = startServer({ brain: new ClaudeBrain(), publicHost: process.env.PUBLIC_HOST });
+  console.log(`Dial-a-Mystery listening on :${port}. Point your Twilio number's voice webhook at https://<host>/twiml`);
+}

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dial-a-Mystery case board</title>
+<style>
+  :root { --bg: #111; --fg: #f2f2f2; --dim: #8a8a8a; --accent: #f0a30a; --hit: #60a917; --miss: #e51400; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: "Segoe UI", "Selawik", "Open Sans", system-ui, sans-serif; }
+  header { padding: 32px 40px 8px; }
+  h1 { font-weight: 200; font-size: 56px; margin: 0; letter-spacing: -1px; text-transform: lowercase; }
+  .sub { color: var(--dim); font-size: 20px; font-weight: 300; margin-top: 4px; }
+  main { display: grid; grid-template-columns: 2fr 1fr; gap: 32px; padding: 24px 40px 40px; }
+  h2 { font-weight: 300; font-size: 28px; margin: 0 0 12px; text-transform: lowercase; }
+  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .tile { background: #2d2d2d; padding: 16px; min-height: 180px; display: flex; flex-direction: column; transition: background-color 200ms; }
+  .tile.live { background: var(--accent); color: #111; }
+  .tile .digit { font-size: 44px; font-weight: 200; line-height: 1; }
+  .tile .name { font-size: 22px; font-weight: 400; margin-top: auto; }
+  .tile .role { font-size: 14px; opacity: .75; }
+  .tile .clues { font-size: 13px; margin-top: 8px; }
+  .tile .clues span { display: inline-block; width: 12px; height: 12px; margin-right: 4px; border: 1px solid currentColor; }
+  .tile .clues span.on { background: currentColor; }
+  #log { list-style: none; margin: 0; padding: 0; max-height: 70vh; overflow-y: auto; font-size: 16px; }
+  #log li { padding: 8px 0; border-bottom: 1px solid #222; }
+  #log .who { color: var(--accent); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
+  #log .heard .who { color: var(--dim); }
+  #log .clue { color: var(--hit); }
+  #notebook { list-style: none; padding: 0; margin: 24px 0 0; }
+  #notebook li { background: var(--hit); color: #fff; padding: 10px 12px; margin-bottom: 6px; font-size: 15px; }
+  #verdict { font-size: 40px; font-weight: 200; margin-top: 16px; }
+  #verdict.win { color: var(--hit); } #verdict.lose { color: var(--miss); }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } h1 { font-size: 40px; } }
+  @media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">dial-a-mystery</h1>
+  <div class="sub">case board, live from the phone line</div>
+</header>
+<main>
+  <section>
+    <h2>suspects</h2>
+    <div class="tiles" id="tiles"></div>
+    <h2 style="margin-top:24px">notebook</h2>
+    <ul id="notebook"></ul>
+    <div id="verdict"></div>
+  </section>
+  <section>
+    <h2>the line</h2>
+    <ul id="log" aria-live="polite"></ul>
+  </section>
+</main>
+<script type="module">
+  const res = await fetch("/case.json");
+  const theCase = await res.json();
+  document.getElementById("title").textContent = theCase.title.toLowerCase();
+  const names = { operator: "Operator" };
+  const clueNotes = {};
+  const tiles = document.getElementById("tiles");
+  for (const s of theCase.suspects) {
+    names[s.id] = s.name;
+    const el = document.createElement("div");
+    el.className = "tile";
+    el.id = `tile-${s.id}`;
+    el.innerHTML = `<div class="digit"></div><div class="name"></div><div class="role"></div><div class="clues"></div>`;
+    el.querySelector(".digit").textContent = s.digit;
+    el.querySelector(".name").textContent = s.name;
+    el.querySelector(".role").textContent = s.role;
+    el.querySelector(".clues").innerHTML = s.clues.map((c) => `<span data-clue="${c.id}"></span>`).join("");
+    for (const c of s.clues) clueNotes[c.id] = c.note;
+    tiles.append(el);
+  }
+  const log = document.getElementById("log");
+  function line(cls, who, text) {
+    const li = document.createElement("li");
+    li.className = cls;
+    const w = document.createElement("div"); w.className = "who"; w.textContent = who;
+    const t = document.createElement("div"); t.textContent = text;
+    li.append(w, t); log.append(li); log.scrollTop = log.scrollHeight;
+  }
+  const es = new EventSource("/events");
+  es.onmessage = (m) => {
+    const e = JSON.parse(m.data);
+    if (e.kind === "connected") {
+      document.querySelectorAll(".tile").forEach((t) => t.classList.toggle("live", t.id === `tile-${e.speaker}`));
+      line("sys", "switchboard", `Connected to ${names[e.speaker] ?? e.speaker}`);
+    } else if (e.kind === "heard") line("heard", "detective", e.text);
+    else if (e.kind === "said") line("said", names[e.speaker] ?? e.speaker, e.text);
+    else if (e.kind === "clue") {
+      document.querySelector(`[data-clue="${e.clueId}"]`)?.classList.add("on");
+      const li = document.createElement("li"); li.textContent = clueNotes[e.clueId];
+      document.getElementById("notebook").append(li);
+      line("clue", "new clue", clueNotes[e.clueId]);
+    } else if (e.kind === "accused") {
+      const v = document.getElementById("verdict");
+      v.textContent = e.correct ? `case closed: ${names[e.speaker]}` : `wrong: ${names[e.speaker]} is innocent`;
+      v.className = e.correct ? "win" : "lose";
+    }
+  };
+</script>
+</body>
+</html>
