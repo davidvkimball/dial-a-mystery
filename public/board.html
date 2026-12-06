@@ -11,6 +11,8 @@
   header { padding: 32px 40px 8px; }
   h1 { font-weight: 200; font-size: 56px; margin: 0; letter-spacing: -1px; text-transform: lowercase; }
   .sub { color: var(--dim); font-size: 20px; font-weight: 300; margin-top: 4px; }
+  .keys { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 0; margin: 16px 0 0; color: var(--dim); font-size: 15px; }
+  .keys kbd { display: inline-block; min-width: 28px; padding: 2px 6px; margin-right: 6px; background: #2d2d2d; color: var(--fg); font: inherit; text-align: center; }
   main { display: grid; grid-template-columns: 2fr 1fr; gap: 32px; padding: 24px 40px 40px; }
   h2 { font-weight: 300; font-size: 28px; margin: 0 0 12px; text-transform: lowercase; }
   .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -48,6 +50,12 @@
 <header>
   <h1 id="title">dial-a-mystery</h1>
   <div class="sub">case board, live from the phone line</div>
+  <ul class="keys" aria-label="Keypad">
+    <li><kbd id="key-range">1-4</kbd> call a suspect</li>
+    <li><kbd>*</kbd> notebook</li>
+    <li><kbd>0</kbd> operator</li>
+    <li><kbd>#</kbd> name the killer</li>
+  </ul>
 </header>
 <main>
   <section>
@@ -81,6 +89,8 @@
     names = { operator: "Operator" };
     clueNotes = {};
     tiles.replaceChildren();
+    const digits = theCase.suspects.map((s) => s.digit);
+    document.getElementById("key-range").textContent = digits.length > 1 ? `${digits[0]}-${digits.at(-1)}` : digits[0];
     theCase.suspects.forEach((s, i) => {
       names[s.id] = s.name;
       const el = document.createElement("div");
