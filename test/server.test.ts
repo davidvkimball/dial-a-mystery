@@ -13,6 +13,11 @@ test("TwiML points ConversationRelay at the relay socket, and the socket speaks 
     const xml = await (await fetch(`http://127.0.0.1:${port}/twiml`, { method: "POST" })).text();
     assert.match(xml, /<ConversationRelay url="wss:\/\/example\.ngrok\.app\/relay"/);
     assert.match(xml, /dtmfDetection="true"/);
+    assert.match(xml, /<Connect action="https:\/\/example\.ngrok\.app\/ended">/);
+    const done = await (
+      await fetch(`http://127.0.0.1:${port}/ended`, { method: "POST", body: new URLSearchParams({ CallSid: "CA1", HandoffData: '{"solved":true}' }) })
+    ).text();
+    assert.match(done, /<Response><Hangup\/><\/Response>/);
     assert.doesNotMatch(xml, /&(?!amp;|lt;|gt;|quot;|apos;)/);
 
     const board = await (await fetch(`http://127.0.0.1:${port}/`)).text();

@@ -92,7 +92,26 @@ const OPERATOR_TOOLS: ToolSpec[] = [
       required: ["suspect_id"],
     },
   },
+  {
+    name: "start_accusation",
+    description: "Call this when the detective says they are ready to name the killer or make an accusation.",
+    input_schema: { type: "object", properties: {} },
+  },
 ];
+
+const TITLES = new Set(["the", "professor", "prof", "captain", "doctor", "dr", "mr", "mrs", "ms", "miss"]);
+
+/** Find the one suspect a spoken accusation names, by first name, surname, or title. */
+export function suspectNamedIn(c: Case, utterance: string): Suspect | undefined {
+  const words = new Set(utterance.toLowerCase().match(/[a-z]+/g) ?? []);
+  const hits = c.suspects.filter((s) => {
+    const parts = s.name.toLowerCase().match(/[a-z]+/g) ?? [];
+    const names = parts.filter((w) => !TITLES.has(w) && w.length > 1);
+    const titles = parts.filter((w) => TITLES.has(w) && w !== "the");
+    return [...names, ...titles].some((w) => words.has(w));
+  });
+  return hits.length === 1 ? hits[0] : undefined;
+}
 
 function suspectTools(s: Suspect): ToolSpec[] {
   return [
@@ -139,7 +158,7 @@ export function operatorPrompt(c: Case, found: string[], questioned: ReadonlySet
     `Suspects:\n${roster}`,
     `The detective's notebook so far:\n${notes}`,
     "Help them navigate. If they ask to talk to someone, call connect_call. If they ask for a hint, give one gentle nudge toward a person they have not questioned or a topic worth asking about. " +
-      "You do not know who the killer is, and you never guess. To accuse someone, tell them to press pound.",
+      "You do not know who the killer is, and you never guess. When they want to accuse someone, call start_accusation (they can also press pound).",
     PHONE_STYLE,
   ].join("\n\n");
 }
@@ -268,6 +287,7 @@ export class Game {
         return this.onDigit(msg.digit);
       case "prompt":
         if (msg.last === false) return;
+        if (this.accusing) return this.onSpokenAccusation(msg.voicePrompt);
         return this.onSpeech(msg.voicePrompt);
       case "interrupt":
         return this.onInterrupt(msg.utteranceUntilInterrupt ?? "");
@@ -353,7 +373,17 @@ export class Game {
     this.accusing = true;
     this.setVoice(this.case.operatorVoice);
     const roster = this.case.suspects.map((s) => `${s.digit} for ${s.name}`).join(", ");
-    this.say(`One shot, detective. Press ${roster}. Or zero to keep investigating.`);
+    this.say(`One shot, detective. Say their name, or press ${roster}. Or zero to keep investigating.`);
+  }
+
+  private onSpokenAccusation(text: string) {
+    const said = text.trim();
+    if (!said) return;
+    this.emit({ kind: "heard", speaker: this.speaker, text: said });
+    const s = suspectNamedIn(this.case, said);
+    if (s) return this.accuse(s);
+    if (/\b(never ?mind|not yet|keep investigating|go back|cancel)\b/i.test(said)) return this.connect("operator");
+    this.say(`I need one name, detective. Say it, or press ${this.keyRange()}. Zero to keep investigating.`);
   }
 
   totalClues(): number {
@@ -445,6 +475,10 @@ export class Game {
         if (call.name === "connect_call" && !suspect) {
           const target = findSuspect(this.case, String(call.input.suspect_id ?? ""));
           if (target) this.connect(target.id);
+        }
+        if (call.name === "start_accusation" && !suspect) {
+          this.startAccusation();
+          break;
         }
       }
     } catch (err) {

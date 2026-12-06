@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lighthouseCase } from "../src/case.ts";
 import { cases, caseOfTheDay, findCase } from "../src/cases.ts";
-import { Game, scoreGame, suspectPrompt, type GameEvent, type Outbound } from "../src/game.ts";
+import { Game, scoreGame, suspectNamedIn, suspectPrompt, type GameEvent, type Outbound } from "../src/game.ts";
 import { ScriptedBrain } from "./helpers.ts";
 
 function setup(queue: ConstructorParameters<typeof ScriptedBrain>[0] = [], idleMs = 0) {
@@ -187,4 +187,29 @@ test("the operator knows who has been questioned, for hints", async () => {
   await game.handle({ type: "prompt", voicePrompt: "Any hints?", last: true });
   assert.match(brain.calls[0].system, /Professor Julian Hale, .*already questioned/);
   assert.match(brain.calls[0].system, /Captain Rosa Vega, .*not questioned yet/);
+});
+
+test("accuse by voice: the operator starts the accusation and a spoken name settles it", async () => {
+  const { sent, game } = setup([{ tokens: [""], toolCalls: [{ name: "start_accusation", input: {} }] }]);
+  await game.handle({ type: "prompt", voicePrompt: "I know who did it.", last: true });
+  assert.ok(game.accusing);
+  assert.match(lastToken(sent), /Say their name/);
+  await game.handle({ type: "prompt", voicePrompt: "Hmm, let me think.", last: true });
+  assert.match(lastToken(sent), /I need one name/);
+  assert.ok(game.accusing);
+  await game.handle({ type: "prompt", voicePrompt: "It was the professor!", last: true });
+  assert.ok(game.ended);
+  assert.match(lastToken(sent), /You got it/);
+});
+
+test("spoken accusations match names and titles, and back out on request", async () => {
+  assert.equal(suspectNamedIn(lighthouseCase, "Captain Vega")?.id, "rosa");
+  assert.equal(suspectNamedIn(lighthouseCase, "it was Dev")?.id, "dev");
+  assert.equal(suspectNamedIn(lighthouseCase, "Margaret or Rosa"), undefined);
+  assert.equal(suspectNamedIn(lighthouseCase, "the butler"), undefined);
+  const { game } = setup();
+  await game.handle({ type: "dtmf", digit: "#" });
+  await game.handle({ type: "prompt", voicePrompt: "Actually, not yet.", last: true });
+  assert.equal(game.accusing, false);
+  assert.equal(game.ended, false);
 });

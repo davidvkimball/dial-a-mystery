@@ -16,7 +16,7 @@ Two cases ship with it:
 | 1 to 4 | Call a suspect (each one has a different voice) |
 | 0 | Back to the operator. You can also just say "put me through to the captain" |
 | * | The operator reads your notebook: every clue you have found |
-| # | Make your accusation. One shot. |
+| # | Make your accusation. One shot. Or tell the operator you are ready, then just say the name. |
 
 Talk naturally. Interrupt a suspect mid-sentence and they stop, and they remember only what you actually heard.
 
@@ -31,10 +31,10 @@ When you accuse, you hear the solution and your score: clues found, suspects que
 - Pressing a key sends a `language` message that swaps the text to speech voice mid-call, so each suspect sounds different.
 - Each suspect is prompted with only their own slice of the case file (`src/case.ts`). The killer is told to lie. Nobody can leak what they were never told.
 - When a suspect lets a clue slip they call the `reveal_clue` tool, which writes it to your notebook. Tool calls are checked against that suspect's own clue list. If the model calls the tool without saying anything, the brain returns the tool result and asks for the spoken line, so the caller never gets dead air.
-- The operator has a `connect_call` tool, so you can navigate by voice as well as by keypad.
+- The operator has `connect_call` and `start_accusation` tools, so you can navigate and accuse by voice as well as by keypad.
 - `interrupt` messages trim the suspect's memory to the words the caller actually heard.
 - ConversationRelay has no silence event, so the game runs its own timer that starts once the last line has had time to play.
-- On a verdict, the game speaks the solution and score and sends `end` with `handoffData` like `{"solved":true,"clues":6,"points":180,"rank":"Detective Inspector"}`.
+- On a verdict, the game speaks the solution and score and sends `end` with `handoffData` like `{"solved":true,"clues":6,"points":180,"rank":"Detective Inspector"}`. Twilio posts that to the `<Connect action>` URL (`/ended`), which logs it and hangs up.
 - `/` is a live case board. Open it next to the call and watch suspects light up, the transcript scroll, and clues land in the notebook in real time (Server-Sent Events). It follows whichever case the current call is playing, and catches up if you open or refresh it mid-call.
 
 ## Run it

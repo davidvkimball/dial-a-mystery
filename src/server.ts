@@ -10,11 +10,11 @@ function escapeXml(s: string): string {
   return s.replace(/[<>&"']/g, (ch) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[ch]!);
 }
 
-export function twiml(c: Case, wsUrl: string): string {
+export function twiml(c: Case, wsUrl: string, actionUrl?: string): string {
   const v = c.operatorVoice;
   return (
     `<?xml version="1.0" encoding="UTF-8"?>` +
-    `<Response><Connect>` +
+    `<Response><Connect${actionUrl ? ` action="${escapeXml(actionUrl)}"` : ""}>` +
     `<ConversationRelay url="${escapeXml(wsUrl)}" welcomeGreeting="${escapeXml(`${c.title}. ${c.briefing}`)}" ` +
     `ttsProvider="${v.provider}" voice="${v.voice}" language="${v.language}" ` +
     `dtmfDetection="true" interruptible="any" welcomeGreetingInterruptible="any">` +
@@ -66,7 +66,22 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
     if (url.pathname === "/twiml") {
       const host = opts.publicHost ?? req.headers["x-forwarded-host"] ?? req.headers.host;
       res.writeHead(200, { "content-type": "text/xml" });
-      res.end(twiml(findCase(url.searchParams.get("case"), defaultCase), `wss://${host}/relay`));
+      res.end(twiml(findCase(url.searchParams.get("case"), defaultCase), `wss://${host}/relay`, `https://${host}/ended`));
+      return;
+    }
+    if (url.pathname === "/ended") {
+      // Twilio calls this when the ConversationRelay session ends, with our end message's handoffData.
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      const form = new URLSearchParams(body);
+      const handoff = form.get("HandoffData");
+      console.log(`call ${form.get("CallSid") ?? "?"} ended: ${handoff ?? form.get("SessionStatus") ?? "no handoff"}`);
+      res.writeHead(200, { "content-type": "text/xml" });
+      res.end(
+        handoff
+          ? `<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>`
+          : `<?xml version="1.0" encoding="UTF-8"?><Response><Say>Sorry, the line dropped. Please call back to keep investigating.</Say><Hangup/></Response>`,
+      );
       return;
     }
     if (url.pathname === "/events") return board.add(res);
