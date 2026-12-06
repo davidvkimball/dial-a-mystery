@@ -56,7 +56,9 @@ export class ClaudeBrain implements Brain {
       }
       const silent = !text.trim();
       if (!(req.needsSpeech && silent && final.stop_reason === "tool_use" && results.length)) break;
-      messages.push({ role: "assistant", content: final.content as Anthropic.ContentBlockParam[] });
+      // Empty or whitespace-only text blocks are rejected by the API, so drop them before echoing the turn back.
+      const echoed = (final.content as Anthropic.ContentBlockParam[]).filter((b) => b.type !== "text" || b.text.trim());
+      messages.push({ role: "assistant", content: echoed });
       messages.push({ role: "user", content: results });
     }
     return { text, toolCalls };

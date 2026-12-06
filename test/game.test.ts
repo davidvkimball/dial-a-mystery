@@ -232,3 +232,53 @@ test("spoken accusations match names and titles, and back out on request", async
   assert.equal(game.accusing, false);
   assert.equal(game.ended, false);
 });
+
+test("talking over a nudge does not overwrite the suspect's real answer", async () => {
+  const { brain, game } = setup([{ tokens: ["Footprints on the stairs."] }, { tokens: ["Yes?"] }], 10);
+  await game.handle({ type: "dtmf", digit: "2" });
+  await game.handle({ type: "prompt", voicePrompt: "What did you see?", last: true });
+  await wait(15); // nudge plays
+  await game.handle({ type: "interrupt", utteranceUntilInterrupt: "Hello? Det" });
+  await game.handle({ type: "prompt", voicePrompt: "Sorry, go on.", last: true });
+  const h = brain.calls[1].history;
+  assert.equal(h.at(-2)?.content, "Footprints on the stairs.");
+  game.hangUp();
+});
+
+test("a reply cut off mid-stream is closed with last:true and kept as what was heard", async () => {
+  const { sent, brain, game } = setup([{ tokens: ["One ", "two ", "three ", "four ", "five."] }, { tokens: ["Fine."] }]);
+  await game.handle({ type: "dtmf", digit: "4" });
+  const pending = game.handle({ type: "prompt", voicePrompt: "Where were you?", last: true });
+  await wait(2);
+  await game.handle({ type: "interrupt", utteranceUntilInterrupt: "One two" });
+  await pending;
+  const texts = sent.filter((m) => m.type === "text") as { token: string; last: boolean }[];
+  assert.deepEqual(texts.at(-1), { type: "text", token: "", last: true });
+  await game.handle({ type: "prompt", voicePrompt: "Answer me.", last: true });
+  const roles = brain.calls[1].history.map((t) => t.role);
+  assert.deepEqual(roles.slice(-3), ["user", "assistant", "user"]);
+  assert.equal(brain.calls[1].history.at(-2)?.content, "One two...");
+});
+
+test("an unmapped key still leaves the silence timer running", async () => {
+  const { events, game } = setup([], 10);
+  await game.handle({ type: "dtmf", digit: "7" });
+  await wait(15);
+  assert.ok(events.some((e) => e.kind === "nudge"));
+  game.hangUp();
+});
+
+test("blank replies are not stored, and an operator who does nothing says so", async () => {
+  const { sent, brain, game } = setup([
+    { tokens: ["\n\n"], toolCalls: [{ name: "connect_call", input: { suspect_id: "hail" } }] },
+    { tokens: ["Who?"] },
+  ]);
+  await game.handle({ type: "prompt", voicePrompt: "Get me Hail", last: true });
+  assert.match(lastToken(sent), /didn't catch that/);
+  await game.handle({ type: "prompt", voicePrompt: "The professor.", last: true });
+  for (const t of brain.calls[1].history) assert.ok(t.content.trim());
+});
+
+test("naming the victim in an accusation does not confuse it", () => {
+  assert.equal(suspectNamedIn(lighthouseCase, "Hale killed Walter Finch")?.id, "hale");
+});
