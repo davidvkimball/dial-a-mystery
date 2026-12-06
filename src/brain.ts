@@ -27,6 +27,11 @@ export interface BrainRequest {
   tools: ToolSpec[];
   signal: AbortSignal;
   onToken: (token: string) => void;
+  /**
+   * The caller must hear something this turn. If the model only calls tools
+   * and says nothing, the brain should ask it to carry on and speak.
+   */
+  needsSpeech?: boolean;
 }
 
 export interface BrainResult {

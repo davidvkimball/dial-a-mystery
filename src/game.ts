@@ -404,6 +404,7 @@ export class Game {
         system,
         history: h.slice(),
         tools,
+        needsSpeech: Boolean(suspect),
         signal: controller.signal,
         onToken: (token) => {
           if (controller.signal.aborted || !token) return;

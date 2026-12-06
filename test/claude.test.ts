@@ -1,0 +1,68 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { ClaudeBrain, type StreamingClient } from "../src/claude.ts";
+
+type Reply = { text: string; tool?: { name: string; input: object } };
+
+/** A stand-in for the Anthropic client that replays canned streamed replies. */
+function fakeClient(replies: Reply[]) {
+  const calls: any[] = [];
+  const client: StreamingClient = {
+    messages: {
+      stream(params) {
+        calls.push(structuredClone(params));
+        const r = replies.shift()!;
+        const listeners: ((d: string) => void)[] = [];
+        return {
+          on(_event, listener) {
+            listeners.push(listener);
+            return this;
+          },
+          async finalMessage() {
+            if (r.text) for (const l of listeners) l(r.text);
+            const content: any[] = [];
+            if (r.text) content.push({ type: "text", text: r.text, citations: null });
+            if (r.tool) content.push({ type: "tool_use", id: "toolu_1", name: r.tool.name, input: r.tool.input });
+            return { content, stop_reason: r.tool ? "tool_use" : "end_turn" };
+          },
+        };
+      },
+    },
+  };
+  return { client, calls };
+}
+
+const base = {
+  system: "You are Rosa.",
+  history: [{ role: "user" as const, content: "What happened to the lamp?" }],
+  tools: [],
+  signal: new AbortController().signal,
+};
+
+test("a suspect who only calls a tool is asked to speak, and both turns are kept", async () => {
+  const { client, calls } = fakeClient([
+    { text: "", tool: { name: "reveal_clue", input: { clue_id: "lamp-cut" } } },
+    { text: "It snapped off, like someone threw the switch." },
+  ]);
+  const tokens: string[] = [];
+  const result = await new ClaudeBrain({ client, model: "test" }).respond({ ...base, needsSpeech: true, onToken: (t) => tokens.push(t) });
+  assert.equal(calls.length, 2);
+  assert.equal(result.text, "It snapped off, like someone threw the switch.");
+  assert.deepEqual(result.toolCalls, [{ name: "reveal_clue", input: { clue_id: "lamp-cut" } }]);
+  assert.deepEqual(tokens, ["It snapped off, like someone threw the switch."]);
+  const followUp = calls[1].messages;
+  assert.equal(followUp.at(-2).role, "assistant");
+  assert.equal(followUp.at(-1).content[0].type, "tool_result");
+  assert.equal(followUp.at(-1).content[0].tool_use_id, "toolu_1");
+});
+
+test("text plus a tool call, or a silent operator transfer, needs no follow-up", async () => {
+  const spoke = fakeClient([{ text: "Snapped off.", tool: { name: "reveal_clue", input: { clue_id: "lamp-cut" } } }]);
+  await new ClaudeBrain({ client: spoke.client, model: "test" }).respond({ ...base, needsSpeech: true, onToken: () => {} });
+  assert.equal(spoke.calls.length, 1);
+
+  const transfer = fakeClient([{ text: "", tool: { name: "connect_call", input: { suspect_id: "hale" } } }]);
+  const r = await new ClaudeBrain({ client: transfer.client, model: "test" }).respond({ ...base, onToken: () => {} });
+  assert.equal(transfer.calls.length, 1);
+  assert.equal(r.toolCalls[0].name, "connect_call");
+});
