@@ -117,6 +117,25 @@ for (const c of cases) {
   });
 }
 
+// Google voices on Twilio's supported list (twilio.com/docs/voice/twiml/say/text-speech, checked 2026-12-06).
+// An unsupported voice ends the call with error 64101, so every case must stick to these.
+const TWILIO_GOOGLE_VOICES = new Set([
+  ...["A", "C", "D", "E", "F", "G", "H", "I", "J"].map((v) => `en-US-Neural2-${v}`),
+  "en-GB-Neural2-N",
+  "en-GB-Neural2-O",
+  ...["Aoede", "Kore", "Leda", "Zephyr", "Charon", "Fenrir", "Orus", "Puck"].flatMap((v) => [`en-US-Chirp3-HD-${v}`, `en-GB-Chirp3-HD-${v}`]),
+]);
+
+test("every voice in every case is one Twilio supports, in a matching language", () => {
+  for (const c of cases) {
+    for (const v of [c.operatorVoice, ...c.suspects.map((s) => s.voice)]) {
+      assert.equal(v.provider, "Google");
+      assert.ok(TWILIO_GOOGLE_VOICES.has(v.voice), `${c.id}: ${v.voice} is not on Twilio's list`);
+      assert.ok(v.voice.startsWith(v.language), `${v.voice} matches ${v.language}`);
+    }
+  }
+});
+
 test("case lookup falls back to the default and rotates daily", () => {
   assert.equal(findCase("dead-air").id, "dead-air");
   assert.equal(findCase("nope").id, cases[0].id);
