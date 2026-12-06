@@ -16,7 +16,7 @@
   main { display: grid; grid-template-columns: 2fr 1fr; gap: 32px; padding: 24px 40px 40px; }
   h2 { font-weight: 300; font-size: 28px; margin: 0 0 12px; text-transform: lowercase; }
   .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .tile { background: var(--tile, #2d2d2d); color: #fff; opacity: .6; padding: 16px; min-height: 180px; display: flex; flex-direction: column; transition: opacity 200ms; }
+  .tile { background: var(--tile, #2d2d2d); color: #fff; opacity: .6; padding: 16px; min-height: 150px; display: flex; flex-direction: column; transition: opacity 200ms; }
   .tile.live, .tile.met { opacity: 1; }
   .tile.live { outline: 4px solid var(--fg); outline-offset: -4px; }
   .tile .live-tag { display: none; font-size: 12px; font-weight: 600; letter-spacing: 1px; margin-top: 4px; }
@@ -35,6 +35,8 @@
   #notebook { list-style: none; padding: 0; margin: 24px 0 0; }
   #notebook li { background: var(--hit); color: #fff; padding: 10px 12px; margin-bottom: 6px; font-size: 15px; }
   #verdict { font-size: 40px; font-weight: 200; margin-top: 16px; }
+  #verdict:empty { display: none; }
+  header #score { max-width: 960px; }
   #verdict.win { color: var(--hit); } #verdict.lose { color: var(--miss); }
   #log .nudge { color: var(--dim); font-style: italic; }
   #score { display: none; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
@@ -56,6 +58,8 @@
     <li><kbd>0</kbd> operator</li>
     <li><kbd>#</kbd> name the killer</li>
   </ul>
+  <div id="verdict" aria-live="polite"></div>
+  <div id="score" aria-live="polite"></div>
 </header>
 <main>
   <section>
@@ -63,8 +67,6 @@
     <div class="tiles" id="tiles"></div>
     <h2 style="margin-top:24px">notebook</h2>
     <ul id="notebook"></ul>
-    <div id="verdict"></div>
-    <div id="score" aria-live="polite"></div>
   </section>
   <section>
     <h2>the line</h2>

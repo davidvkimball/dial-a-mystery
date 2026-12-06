@@ -34,7 +34,7 @@ const brain = new ScriptedBrain([
     toolCalls: [{ name: "reveal_clue", input: { clue_id: "hale-slip" } }],
   },
   {
-    tokens: ["Wet footprints on the stairs, at eleven! From the guest room side. The rain hadn't even hit the tower door yet."],
+    tokens: ["The shed's right at the foot of the tower. At eleven I heard someone climbing those stairs, and after, there were wet footprints on them. From the guest room side."],
     toolCalls: [{ name: "reveal_clue", input: { clue_id: "wet-footprints" } }],
   },
 ]);
