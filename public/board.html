@@ -64,29 +64,43 @@
   </section>
 </main>
 <script type="module">
-  const res = await fetch("/case.json");
-  const theCase = await res.json();
-  document.getElementById("title").textContent = theCase.title.toLowerCase();
-  const names = { operator: "Operator" };
-  const clueNotes = {};
   const tiles = document.getElementById("tiles");
+  const log = document.getElementById("log");
   // Metro accent colors: cobalt, teal, crimson, amber, violet, emerald.
   const palette = ["#0050ef", "#00aba9", "#a20025", "#c27d00", "#6a00ff", "#008a00"];
-  for (const s of theCase.suspects) {
-    names[s.id] = s.name;
-    const el = document.createElement("div");
-    el.className = "tile";
-    el.id = `tile-${s.id}`;
-    el.style.setProperty("--tile", palette[theCase.suspects.indexOf(s) % palette.length]);
-    el.innerHTML = `<div class="digit"></div><div class="live-tag">ON THE LINE</div><div class="name"></div><div class="role"></div><div class="clues"></div>`;
-    el.querySelector(".digit").textContent = s.digit;
-    el.querySelector(".name").textContent = s.name;
-    el.querySelector(".role").textContent = s.role;
-    el.querySelector(".clues").innerHTML = s.clues.map((c) => `<span data-clue="${c.id}"></span>`).join("");
-    for (const c of s.clues) clueNotes[c.id] = c.note;
-    tiles.append(el);
+  let names = {};
+  let clueNotes = {};
+  let loadedCase = null;
+
+  async function loadCase(caseId) {
+    const res = await fetch(caseId ? `/case.json?case=${encodeURIComponent(caseId)}` : "/case.json");
+    const theCase = await res.json();
+    loadedCase = theCase.id;
+    document.getElementById("title").textContent = theCase.title.toLowerCase();
+    document.title = `${theCase.title} | Dial-a-Mystery`;
+    names = { operator: "Operator" };
+    clueNotes = {};
+    tiles.replaceChildren();
+    theCase.suspects.forEach((s, i) => {
+      names[s.id] = s.name;
+      const el = document.createElement("div");
+      el.className = "tile";
+      el.id = `tile-${s.id}`;
+      el.style.setProperty("--tile", palette[i % palette.length]);
+      el.innerHTML = `<div class="digit"></div><div class="live-tag">ON THE LINE</div><div class="name"></div><div class="role"></div><div class="clues"></div>`;
+      el.querySelector(".digit").textContent = s.digit;
+      el.querySelector(".name").textContent = s.name;
+      el.querySelector(".role").textContent = s.role;
+      for (const c of s.clues) {
+        const dot = document.createElement("span");
+        dot.dataset.clue = c.id;
+        el.querySelector(".clues").append(dot);
+        clueNotes[c.id] = c.note;
+      }
+      tiles.append(el);
+    });
   }
-  const log = document.getElementById("log");
+
   function line(cls, who, text) {
     const li = document.createElement("li");
     li.className = cls;
@@ -103,10 +117,20 @@
     const v = document.getElementById("verdict"); v.textContent = ""; v.className = "";
     document.getElementById("score").classList.remove("show");
   }
+
+  await loadCase(new URLSearchParams(location.search).get("case"));
+  // Handle events one at a time, so a case switch finishes loading before the next event lands.
+  let queue = Promise.resolve();
   const es = new EventSource("/events");
   es.onmessage = (m) => {
-    const e = JSON.parse(m.data);
-    if (e.callId !== currentCall) { currentCall = e.callId; reset(); }
+    queue = queue.then(() => handle(JSON.parse(m.data))).catch((err) => console.error(err));
+  };
+  async function handle(e) {
+    if (e.callId !== currentCall) {
+      currentCall = e.callId;
+      if (e.caseId && e.caseId !== loadedCase) await loadCase(e.caseId);
+      reset();
+    }
     if (e.kind === "connected") {
       document.querySelectorAll(".tile").forEach((t) => t.classList.toggle("live", t.id === `tile-${e.speaker}`));
       document.getElementById(`tile-${e.speaker}`)?.classList.add("met");
@@ -137,7 +161,7 @@
       v.textContent = e.correct ? `case closed: ${names[e.speaker]}` : `wrong: ${names[e.speaker]} is innocent`;
       v.className = e.correct ? "win" : "lose";
     }
-  };
+  }
 </script>
 </body>
 </html>

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lighthouseCase } from "../src/case.ts";
+import { cases, caseOfTheDay, findCase } from "../src/cases.ts";
 import { Game, scoreGame, suspectPrompt, type GameEvent, type Outbound } from "../src/game.ts";
 import { ScriptedBrain } from "./helpers.ts";
 
@@ -97,12 +98,31 @@ test("wrong accusation loses", async () => {
   assert.match((sent.at(-1) as { token: string }).token, /innocent/);
 });
 
-test("every suspect prompt lists its clues and the culprit is a suspect", () => {
-  for (const s of lighthouseCase.suspects) {
-    const p = suspectPrompt(lighthouseCase, s);
-    for (const c of s.clues) assert.ok(p.includes(c.id));
-  }
-  assert.ok(lighthouseCase.suspects.some((s) => s.id === lighthouseCase.culpritId));
+for (const c of cases) {
+  test(`case "${c.id}" is well formed`, () => {
+    assert.ok(c.suspects.some((s) => s.id === c.culpritId), "culprit is a suspect");
+    const digits = c.suspects.map((s) => s.digit);
+    assert.equal(new Set(digits).size, digits.length, "keypad digits are unique");
+    for (const d of digits) assert.ok(!["0", "*", "#"].includes(d), "digits do not clash with menu keys");
+    const clueIds = c.suspects.flatMap((s) => s.clues.map((cl) => cl.id));
+    assert.equal(new Set(clueIds).size, clueIds.length, "clue ids are unique");
+    for (const s of c.suspects) {
+      const p = suspectPrompt(c, s);
+      for (const cl of s.clues) assert.ok(p.includes(cl.id));
+      assert.match(c.briefing, new RegExp(`Press ${s.digit} for`));
+      // Each suspect only knows their own clues.
+      for (const other of c.suspects) if (other !== s) for (const cl of other.clues) assert.ok(!p.includes(cl.note));
+    }
+    assert.doesNotMatch(JSON.stringify(c), /\u2014/, "no em dashes in spoken copy");
+  });
+}
+
+test("case lookup falls back to the default and rotates daily", () => {
+  assert.equal(findCase("dead-air").id, "dead-air");
+  assert.equal(findCase("nope").id, cases[0].id);
+  assert.equal(findCase(undefined, cases[1]).id, cases[1].id);
+  const ids = new Set([0, 1, 2, 3].map((d) => caseOfTheDay(new Date(d * 86_400_000)).id));
+  assert.equal(ids.size, cases.length);
 });
 
 test("silence gets a nudge in the current suspect's voice, and speaking resets it", async () => {

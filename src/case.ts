@@ -32,6 +32,8 @@ export interface Suspect {
 }
 
 export interface Case {
+  /** Used in the webhook URL, for example /twiml?case=gull-point */
+  id: string;
   title: string;
   briefing: string;
   operatorVoice: Voice;
@@ -45,6 +47,7 @@ export interface Case {
 const g = (voice: string, language = "en-US"): Voice => ({ provider: "Google", voice, language });
 
 export const lighthouseCase: Case = {
+  id: "gull-point",
   title: "The Last Light at Gull Point",
   briefing:
     "Last night, the keeper of the Gull Point lighthouse, Walter Finch, was found at the bottom of the tower stairs. " +

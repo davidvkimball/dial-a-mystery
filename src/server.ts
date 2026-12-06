@@ -1,7 +1,8 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
 import { WebSocketServer, type WebSocket } from "ws";
-import { lighthouseCase, type Case } from "./case.ts";
+import type { Case } from "./case.ts";
+import { findCase } from "./cases.ts";
 import { Game, type GameEvent, type Inbound } from "./game.ts";
 import type { Brain } from "./brain.ts";
 
@@ -16,14 +17,16 @@ export function twiml(c: Case, wsUrl: string): string {
     `<Response><Connect>` +
     `<ConversationRelay url="${escapeXml(wsUrl)}" welcomeGreeting="${escapeXml(`${c.title}. ${c.briefing}`)}" ` +
     `ttsProvider="${v.provider}" voice="${v.voice}" language="${v.language}" ` +
-    `dtmfDetection="true" interruptible="any" welcomeGreetingInterruptible="any" />` +
-    `</Connect></Response>`
+    `dtmfDetection="true" interruptible="any" welcomeGreetingInterruptible="any">` +
+    `<Parameter name="caseId" value="${escapeXml(c.id)}" />` +
+    `</ConversationRelay></Connect></Response>`
   );
 }
 
 export interface ServerOptions {
   brain: Brain;
   publicHost?: string;
+  /** Case used when the webhook does not name one. Defaults to the CASE env var, then the first case. */
   case?: Case;
 }
 
@@ -43,8 +46,8 @@ class Board {
     this.clients.add(res);
     res.on("close", () => this.clients.delete(res));
   }
-  push(callId: string, e: GameEvent) {
-    const data = `data: ${JSON.stringify({ callId, ...e })}\n\n`;
+  push(callId: string, caseId: string, e: GameEvent) {
+    const data = `data: ${JSON.stringify({ callId, caseId, ...e })}\n\n`;
     if (callId !== this.recentCall) {
       this.recentCall = callId;
       this.recent = [];
@@ -55,7 +58,7 @@ class Board {
 }
 
 export function startServer(opts: ServerOptions, port = Number(process.env.PORT ?? 8080)) {
-  const theCase = opts.case ?? lighthouseCase;
+  const defaultCase = opts.case ?? findCase(process.env.CASE);
   const board = new Board();
 
   const http = createServer(async (req: IncomingMessage, res: ServerResponse) => {
@@ -63,14 +66,16 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
     if (url.pathname === "/twiml") {
       const host = opts.publicHost ?? req.headers["x-forwarded-host"] ?? req.headers.host;
       res.writeHead(200, { "content-type": "text/xml" });
-      res.end(twiml(theCase, `wss://${host}/relay`));
+      res.end(twiml(findCase(url.searchParams.get("case"), defaultCase), `wss://${host}/relay`));
       return;
     }
     if (url.pathname === "/events") return board.add(res);
     if (url.pathname === "/case.json") {
+      const theCase = findCase(url.searchParams.get("case"), defaultCase);
       res.writeHead(200, { "content-type": "application/json" });
       res.end(
         JSON.stringify({
+          id: theCase.id,
           title: theCase.title,
           suspects: theCase.suspects.map((s) => ({
             id: s.id,
@@ -99,12 +104,18 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
   const wss = new WebSocketServer({ server: http, path: "/relay" });
   wss.on("connection", (ws: WebSocket) => {
     let callId = `call-${Date.now().toString(36)}`;
-    const game = new Game(theCase, opts.brain, {
-      send: (msg) => {
-        if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
-      },
-      onEvent: (e) => board.push(callId, e),
-    });
+    let game: Game | null = null;
+    // The game starts on the setup message, which carries the caseId <Parameter> from the TwiML.
+    const start = (caseId?: unknown) => {
+      const theCase = findCase(typeof caseId === "string" ? caseId : undefined, defaultCase);
+      const g = new Game(theCase, opts.brain, {
+        send: (msg) => {
+          if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+        },
+        onEvent: (e) => board.push(callId, theCase.id, e),
+      });
+      return g;
+    };
     ws.on("message", (raw) => {
       let msg: Inbound;
       try {
@@ -112,11 +123,17 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
       } catch {
         return;
       }
-      if (msg.type === "setup" && typeof msg.callSid === "string") callId = msg.callSid;
+      if (msg.type === "setup") {
+        if (typeof msg.callSid === "string") callId = msg.callSid;
+        const params = msg.customParameters as Record<string, unknown> | undefined;
+        game ??= start(params?.caseId);
+        return;
+      }
       if (msg.type === "error") console.error("relay error:", msg.description);
+      game ??= start();
       game.handle(msg).catch((err) => console.error(err));
     });
-    ws.on("close", () => game.hangUp());
+    ws.on("close", () => game?.hangUp());
   });
 
   http.listen(port);
