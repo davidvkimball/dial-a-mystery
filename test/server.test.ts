@@ -36,3 +36,29 @@ test("TwiML points ConversationRelay at the relay socket, and the socket speaks 
     http.close();
   }
 });
+
+test("a board opened mid-call catches up on the call so far", async () => {
+  const brain = new ScriptedBrain([]);
+  const { http, wss } = startServer({ brain, publicHost: "example.ngrok.app" }, 0);
+  await new Promise((r) => http.once("listening", r));
+  const port = (http.address() as { port: number }).port;
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/relay`);
+  try {
+    await new Promise((r) => ws.once("open", r));
+    ws.send(JSON.stringify({ type: "setup", callSid: "CA42" }));
+    ws.send(JSON.stringify({ type: "dtmf", digit: "1" }));
+    await new Promise((r) => setTimeout(r, 50));
+    const ctrl = new AbortController();
+    const res = await fetch(`http://127.0.0.1:${port}/events`, { signal: ctrl.signal });
+    const reader = res.body!.getReader();
+    let text = "";
+    while (!text.includes("Margaret")) text += new TextDecoder().decode((await reader.read()).value);
+    ctrl.abort();
+    assert.match(text, /"callId":"CA42","kind":"connected","speaker":"margaret"/);
+  } finally {
+    ws.close();
+    wss.close();
+    http.closeAllConnections();
+    http.close();
+  }
+});

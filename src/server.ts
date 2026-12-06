@@ -27,17 +27,29 @@ export interface ServerOptions {
   case?: Case;
 }
 
-/** Live case board: every connected browser gets every game event. */
+/**
+ * Live case board: every connected browser gets every game event.
+ * It also keeps the latest call's events, so a board opened or refreshed
+ * mid-call catches up straight away.
+ */
 class Board {
   private clients = new Set<ServerResponse>();
+  private recent: string[] = [];
+  private recentCall = "";
   add(res: ServerResponse) {
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
     res.write(": connected\n\n");
+    for (const data of this.recent) res.write(data);
     this.clients.add(res);
     res.on("close", () => this.clients.delete(res));
   }
   push(callId: string, e: GameEvent) {
     const data = `data: ${JSON.stringify({ callId, ...e })}\n\n`;
+    if (callId !== this.recentCall) {
+      this.recentCall = callId;
+      this.recent = [];
+    }
+    if (this.recent.length < 500) this.recent.push(data);
     for (const c of this.clients) c.write(data);
   }
 }

@@ -14,8 +14,11 @@
   main { display: grid; grid-template-columns: 2fr 1fr; gap: 32px; padding: 24px 40px 40px; }
   h2 { font-weight: 300; font-size: 28px; margin: 0 0 12px; text-transform: lowercase; }
   .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .tile { background: #2d2d2d; padding: 16px; min-height: 180px; display: flex; flex-direction: column; transition: background-color 200ms; }
-  .tile.live { background: var(--accent); color: #111; }
+  .tile { background: var(--tile, #2d2d2d); color: #fff; opacity: .6; padding: 16px; min-height: 180px; display: flex; flex-direction: column; transition: opacity 200ms; }
+  .tile.live, .tile.met { opacity: 1; }
+  .tile.live { outline: 4px solid var(--fg); outline-offset: -4px; }
+  .tile .live-tag { display: none; font-size: 12px; font-weight: 600; letter-spacing: 1px; margin-top: 4px; }
+  .tile.live .live-tag { display: block; }
   .tile .digit { font-size: 44px; font-weight: 200; line-height: 1; }
   .tile .name { font-size: 22px; font-weight: 400; margin-top: auto; }
   .tile .role { font-size: 14px; opacity: .75; }
@@ -67,12 +70,15 @@
   const names = { operator: "Operator" };
   const clueNotes = {};
   const tiles = document.getElementById("tiles");
+  // Metro accent colors: cobalt, teal, crimson, amber, violet, emerald.
+  const palette = ["#0050ef", "#00aba9", "#a20025", "#c27d00", "#6a00ff", "#008a00"];
   for (const s of theCase.suspects) {
     names[s.id] = s.name;
     const el = document.createElement("div");
     el.className = "tile";
     el.id = `tile-${s.id}`;
-    el.innerHTML = `<div class="digit"></div><div class="name"></div><div class="role"></div><div class="clues"></div>`;
+    el.style.setProperty("--tile", palette[theCase.suspects.indexOf(s) % palette.length]);
+    el.innerHTML = `<div class="digit"></div><div class="live-tag">ON THE LINE</div><div class="name"></div><div class="role"></div><div class="clues"></div>`;
     el.querySelector(".digit").textContent = s.digit;
     el.querySelector(".name").textContent = s.name;
     el.querySelector(".role").textContent = s.role;
@@ -88,11 +94,22 @@
     const t = document.createElement("div"); t.textContent = text;
     li.append(w, t); log.append(li); log.scrollTop = log.scrollHeight;
   }
+  let currentCall = null;
+  function reset() {
+    log.replaceChildren();
+    document.getElementById("notebook").replaceChildren();
+    document.querySelectorAll(".tile").forEach((t) => t.classList.remove("live", "met"));
+    document.querySelectorAll("[data-clue]").forEach((c) => c.classList.remove("on"));
+    const v = document.getElementById("verdict"); v.textContent = ""; v.className = "";
+    document.getElementById("score").classList.remove("show");
+  }
   const es = new EventSource("/events");
   es.onmessage = (m) => {
     const e = JSON.parse(m.data);
+    if (e.callId !== currentCall) { currentCall = e.callId; reset(); }
     if (e.kind === "connected") {
       document.querySelectorAll(".tile").forEach((t) => t.classList.toggle("live", t.id === `tile-${e.speaker}`));
+      document.getElementById(`tile-${e.speaker}`)?.classList.add("met");
       line("sys", "switchboard", `Connected to ${names[e.speaker] ?? e.speaker}`);
     } else if (e.kind === "heard") line("heard", "detective", e.text);
     else if (e.kind === "said") line("said", names[e.speaker] ?? e.speaker, e.text);
