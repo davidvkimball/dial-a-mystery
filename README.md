@@ -2,6 +2,8 @@
 
 ![Dial-a-Mystery: a murder mystery you solve by phone](docs/cover.png)
 
+![How it works: phone, Twilio ConversationRelay, game engine, Claude, live case board](docs/how-it-works.png)
+
 A murder mystery you play with a phone call. Dial in, hear the case, and press a key to be patched through to a suspect. Every suspect is a live AI voice with their own personality, alibi, secret, and clues, running on Twilio ConversationRelay and Claude.
 
 Two cases ship with it:
