@@ -103,7 +103,9 @@ const TITLES = new Set(["the", "professor", "prof", "captain", "doctor", "dr", "
 
 /** Find the one suspect a spoken accusation names, by first name, surname, or title. */
 export function suspectNamedIn(c: Case, utterance: string): Suspect | undefined {
-  const words = new Set(utterance.toLowerCase().match(/[a-z]+/g) ?? []);
+  // Ignore the victim's name: "Hale killed Walter Finch" names Hale, not Margaret Finch.
+  const victim = new Set(c.victim.toLowerCase().match(/[a-z]+/g) ?? []);
+  const words = new Set((utterance.toLowerCase().match(/[a-z]+/g) ?? []).filter((w) => !victim.has(w)));
   const hits = c.suspects.filter((s) => {
     const parts = s.name.toLowerCase().match(/[a-z]+/g) ?? [];
     const names = parts.filter((w) => !TITLES.has(w) && w.length > 1);
@@ -175,6 +177,10 @@ export class Game {
   private histories = new Map<Speaker, Turn[]>();
   private inflight: AbortController | null = null;
   private turnSeq = 0;
+  /** Streamed tokens have been sent without a closing last:true yet. */
+  private utteranceOpen = false;
+  /** The history turn for the line the caller heard most recently, if that line is in history. */
+  private lastHeardTurn: Turn | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private nudges = 0;
   private readonly startedAt: number;
@@ -282,6 +288,13 @@ export class Game {
       this.clearIdle();
       this.nudges = 0;
     }
+    const pending = this.dispatch(msg);
+    // Input that led nowhere (an unmapped key, an empty prompt, an interrupt) must not leave the line without a silence timer.
+    if (!this.ended && !this.inflight && !this.idleTimer) this.armIdle("");
+    return pending;
+  }
+
+  private async dispatch(msg: Inbound): Promise<void> {
     switch (msg.type) {
       case "dtmf":
         return this.onDigit(msg.digit);
@@ -303,14 +316,24 @@ export class Game {
   private cancelInflight() {
     this.inflight?.abort();
     this.inflight = null;
+    this.closeUtterance();
+  }
+
+  /** End a streamed reply that was cut short, so the next line does not play as its continuation. */
+  private closeUtterance() {
+    if (!this.utteranceOpen) return;
+    this.utteranceOpen = false;
+    this.opts.send({ type: "text", token: "", last: true });
   }
 
   private setVoice(v: Voice) {
     this.opts.send({ type: "language", ttsLanguage: v.language, ttsProvider: v.provider, voice: v.voice });
   }
 
-  /** Speak a fixed line as the current speaker and keep it in their history. */
-  private say(text: string, kind: "said" | "nudge" = "said") {
+  /** Speak a fixed line as the current speaker. Pass the history turn if the line is recorded there. */
+  private say(text: string, kind: "said" | "nudge" = "said", turn: Turn | null = null) {
+    this.closeUtterance();
+    this.lastHeardTurn = turn;
     this.opts.send({ type: "text", token: text, last: true });
     this.emit({ kind, speaker: this.speaker, text });
     this.armIdle(text);
@@ -337,8 +360,9 @@ export class Game {
     const note = "(The detective's call is connected to you.)";
     if (h.length && h[h.length - 1].role === "user") h[h.length - 1].content += ` ${note}`;
     else h.push({ role: "user", content: note });
-    h.push({ role: "assistant", content: line });
-    this.say(line);
+    const turn: Turn = { role: "assistant", content: line };
+    h.push(turn);
+    this.say(line, "said", turn);
   }
 
   private onDigit(digit: string) {
@@ -355,9 +379,15 @@ export class Game {
     if (s) this.connect(s.id);
   }
 
+  private toOperator() {
+    if (this.speaker === "operator") return;
+    this.speaker = "operator";
+    this.emit({ kind: "connected", speaker: "operator" });
+  }
+
   private readNotebook() {
     this.cancelInflight();
-    this.speaker = "operator";
+    this.toOperator();
     this.setVoice(this.case.operatorVoice);
     const notes = this.notebook();
     this.say(
@@ -369,7 +399,7 @@ export class Game {
 
   private startAccusation() {
     this.cancelInflight();
-    this.speaker = "operator";
+    this.toOperator();
     this.accusing = true;
     this.setVoice(this.case.operatorVoice);
     const roster = this.case.suspects.map((s) => `${s.digit} for ${s.name}`).join(", ");
@@ -414,12 +444,17 @@ export class Game {
   }
 
   private onInterrupt(spoken: string) {
+    const heard = spoken.trim() ? `${spoken.trim()}...` : "...";
+    const midReply = this.inflight !== null && this.utteranceOpen;
     this.cancelInflight();
-    const h = this.history(this.speaker);
-    const last = h[h.length - 1];
-    if (last?.role === "assistant") {
-      last.content = spoken.trim() ? `${spoken.trim()}...` : "...";
+    if (midReply) {
+      // The reply was cut off while still streaming: keep the part the caller heard.
+      const h = this.history(this.speaker);
+      if (h.at(-1)?.role === "user" && spoken.trim()) h.push({ role: "assistant", content: heard });
+    } else if (this.lastHeardTurn) {
+      this.lastHeardTurn.content = heard;
     }
+    this.lastHeardTurn = null;
   }
 
   private async onSpeech(text: string) {
@@ -452,17 +487,22 @@ export class Game {
         onToken: (token) => {
           if (controller.signal.aborted || !token) return;
           streamed = true;
+          this.utteranceOpen = true;
           this.opts.send({ type: "text", token, last: false });
         },
       });
       if (controller.signal.aborted || seq !== this.turnSeq) return;
       this.inflight = null;
-      if (streamed) this.opts.send({ type: "text", token: "", last: true });
-      if (result.text) {
-        h.push({ role: "assistant", content: result.text });
+      if (streamed) this.closeUtterance();
+      const spoke = result.text.trim().length > 0;
+      if (spoke) {
+        const turn: Turn = { role: "assistant", content: result.text };
+        h.push(turn);
+        this.lastHeardTurn = turn;
         this.emit({ kind: "said", speaker, text: result.text });
       }
       this.armIdle(result.text);
+      let acted = false;
 
       for (const call of result.toolCalls) {
         if (call.name === "reveal_clue" && suspect) {
@@ -474,13 +514,18 @@ export class Game {
         }
         if (call.name === "connect_call" && !suspect) {
           const target = findSuspect(this.case, String(call.input.suspect_id ?? ""));
-          if (target) this.connect(target.id);
+          if (target) {
+            this.connect(target.id);
+            acted = true;
+          }
         }
         if (call.name === "start_accusation" && !suspect) {
           this.startAccusation();
+          acted = true;
           break;
         }
       }
+      if (!spoke && !acted) this.say(`Sorry, detective, I didn't catch that. Say a name, or press ${this.keyRange()}.`);
     } catch (err) {
       if (controller.signal.aborted) return;
       console.error("brain error", err);

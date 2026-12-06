@@ -14,11 +14,12 @@ export const deadAirCase: Case = {
     "and pound when you are ready to name the killer.",
   operatorVoice: g("en-US-Neural2-F"),
   culpritId: "gil",
+  victim: "Lou Castell",
   escape: "the real killer is already halfway to the state line.",
   solution:
     "Gil Mercer did it. Lou found the station's books: sponsor money paid in cash and pocketed by Gil. " +
     "Lou was going to read the ledger on the air at one fifteen. At ten to one Gil brought him a diner coffee, " +
-    "fixed the way Lou liked it and laced with poison, then drove off to wait by his phone.",
+    "fixed the way Lou liked it and laced with poison, then parked down the street to wait for the call, which is why he answered on the first ring.",
   suspects: [
     {
       id: "june",
@@ -113,7 +114,7 @@ export const deadAirCase: Case = {
         "You and Lou were old friends and you had no idea what his announcement was.",
       secret:
         "You killed Lou. He found that you had been taking sponsor money in cash and keeping it. At twelve fifty you brought him a " +
-        "Starlite Diner coffee, fixed the way he liked it, laced with rat poison from the station's basement. You wore your camel overcoat. Then you drove home and waited by the phone. " +
+        "Starlite Diner coffee, fixed the way he liked it, laced with rat poison from the station's basement. You wore your camel overcoat. Then you sat in your car parked two blocks away, waiting for the call on your car phone, so you could arrive looking concerned. " +
         "Lie about all of it. If the detective confronts you with at least two of the diner cup, the two coffees, the camel coat, or the first ring, " +
         "get flustered and contradict yourself, but never confess on the phone.",
       clues: [

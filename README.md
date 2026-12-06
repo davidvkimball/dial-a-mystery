@@ -66,7 +66,7 @@ The same engine works for anything that is "call a character and find things out
 
 ## Screenshots
 
-`node scripts/board-snapshot.ts docs/board.png` plays a scripted game through the real server (no phone, no API key) and screenshots the case board with headless Chromium. Add `--mid` to stop before the accusation.
+`node scripts/board-snapshot.ts docs/board.png` plays a scripted game through the real server (no phone, no API key) and screenshots the case board with headless Chromium (or headless Firefox with `BROWSER=firefox`). Add `--mid` to stop before the accusation. `docs/board-mid.png` and `docs/board-solved.png` were made this way.
 
 ## License
 

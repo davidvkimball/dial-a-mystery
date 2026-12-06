@@ -39,6 +39,8 @@ export interface Case {
   operatorVoice: Voice;
   suspects: Suspect[];
   culpritId: string;
+  /** The victim's full name, so a spoken accusation that mentions it is not misread. */
+  victim: string;
   solution: string;
   /** Finishes "X is innocent, and ..." after a wrong accusation. */
   escape: string;
@@ -57,6 +59,7 @@ export const lighthouseCase: Case = {
     "and pound when you are ready to name the killer.",
   operatorVoice: g("en-US-Neural2-F"),
   culpritId: "hale",
+  victim: "Walter Finch",
   escape: "the real killer just walked onto the morning ferry.",
   solution:
     "Professor Hale did it. He found Walter's logbook proving the famous 1890 shipwreck treasure was a hoax, " +
@@ -107,8 +110,8 @@ export const lighthouseCase: Case = {
       clues: [
         {
           id: "wet-footprints",
-          note: "Dev saw wet footprints on the tower stairs at eleven, coming from the guest room side, before the rain reached the tower door.",
-          trigger: "Share it if asked what you saw, the stairs, or anyone moving around near eleven.",
+          note: "The radio shed is at the foot of the tower. At eleven Dev heard footsteps climbing the tower stairs, and later found wet footprints on them leading from the guest room side.",
+          trigger: "Share it if asked what you saw or heard, the stairs, the tower, or anyone moving around near eleven.",
         },
         {
           id: "radio-alibi",
