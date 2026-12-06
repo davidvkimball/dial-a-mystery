@@ -1,8 +1,13 @@
 # Dial-a-Mystery
 
+![Dial-a-Mystery: a murder mystery you solve by phone](docs/cover.png)
+
 A murder mystery you play with a phone call. Dial in, hear the case, and press a key to be patched through to a suspect. Every suspect is a live AI voice with their own personality, alibi, secret, and clues, running on Twilio ConversationRelay and Claude.
 
-**The Last Light at Gull Point.** The lighthouse keeper is dead at the bottom of the tower stairs. Four people were stranded on the island by the storm. You have a phone, a switchboard operator, and one accusation.
+Two cases ship with it:
+
+- **The Last Light at Gull Point** (`gull-point`). The lighthouse keeper is dead at the bottom of the tower stairs. Four people were stranded on the island by the storm. You have a phone, a switchboard operator, and one accusation.
+- **Dead Air at 1340 AM** (`dead-air`). The late-night radio host went silent mid-show, poisoned at his own microphone, minutes before a big on-air announcement.
 
 ## How to play
 
@@ -15,17 +20,22 @@ A murder mystery you play with a phone call. Dial in, hear the case, and press a
 
 Talk naturally. Interrupt a suspect mid-sentence and they stop, and they remember only what you actually heard.
 
+Go quiet and whoever is on the line checks on you, in character. Stay silent through two nudges and the operator hangs up politely, so an abandoned call does not run up minutes.
+
+When you accuse, you hear the solution and your score: clues found, suspects questioned, points, and a rank from Rookie to Chief Inspector.
+
 ## How it works
 
-- `POST /twiml` returns `<Connect><ConversationRelay>` with DTMF detection on and the case briefing as the welcome greeting.
+- `POST /twiml` returns `<Connect><ConversationRelay>` with DTMF detection on and the case briefing as the welcome greeting. `/twiml?case=dead-air` picks a case, `?case=daily` rotates one per day. The case id rides along as a `<Parameter>` and arrives in the `setup` message's `customParameters`, so each call plays its own case.
 - `/relay` is the ConversationRelay WebSocket. Each call gets its own `Game`.
 - Pressing a key sends a `language` message that swaps the text to speech voice mid-call, so each suspect sounds different.
 - Each suspect is prompted with only their own slice of the case file (`src/case.ts`). The killer is told to lie. Nobody can leak what they were never told.
-- When a suspect lets a clue slip they call the `reveal_clue` tool, which writes it to your notebook. Tool calls are checked against that suspect's own clue list.
+- When a suspect lets a clue slip they call the `reveal_clue` tool, which writes it to your notebook. Tool calls are checked against that suspect's own clue list. If the model calls the tool without saying anything, the brain returns the tool result and asks for the spoken line, so the caller never gets dead air.
 - The operator has a `connect_call` tool, so you can navigate by voice as well as by keypad.
 - `interrupt` messages trim the suspect's memory to the words the caller actually heard.
-- On a verdict, the game speaks the solution and sends `end` with `handoffData` like `{"solved":true,"clues":5}`.
-- `/` is a live case board. Open it next to the call and watch suspects light up, the transcript scroll, and clues land in the notebook in real time (Server-Sent Events).
+- ConversationRelay has no silence event, so the game runs its own timer that starts once the last line has had time to play.
+- On a verdict, the game speaks the solution and score and sends `end` with `handoffData` like `{"solved":true,"clues":6,"points":180,"rank":"Detective Inspector"}`.
+- `/` is a live case board. Open it next to the call and watch suspects light up, the transcript scroll, and clues land in the notebook in real time (Server-Sent Events). It follows whichever case the current call is playing, and catches up if you open or refresh it mid-call.
 
 ## Run it
 
@@ -36,18 +46,25 @@ pnpm install
 cp .env.example .env   # add your ANTHROPIC_API_KEY
 pnpm test              # unit and protocol tests, no keys needed
 pnpm play              # play in the terminal, no phone needed
+pnpm play dead-air     # play the other case
 ```
 
 ### On a real phone
 
 1. Start the server: `node --env-file=.env src/server.ts`
 2. Expose it: `ngrok http 8080`, then set `PUBLIC_HOST` to the ngrok hostname and restart.
-3. In the Twilio Console, set your phone number's voice webhook (HTTP POST) to `https://<PUBLIC_HOST>/twiml`.
+3. In the Twilio Console, set your phone number's voice webhook (HTTP POST) to `https://<PUBLIC_HOST>/twiml` (add `?case=dead-air` or `?case=daily` to pick a case, or set `CASE` in `.env`).
 4. Open `https://<PUBLIC_HOST>/` for the case board and call the number.
 
 ## Writing your own case
 
-A case is plain data in `src/case.ts`: a briefing, an operator voice, and suspects with a keypad digit, voice, persona, story, secret, and clues (each with a trigger describing when the suspect should let it slip). Swap in a new `Case` and the whole game follows.
+A case is plain data (see `src/case.ts` and `src/cases/dead-air.ts`): a briefing, an operator voice, and suspects with a keypad digit, voice, persona, story, secret, and clues (each with a trigger describing when the suspect should let it slip). Add it to `src/cases.ts` and it is live at `/twiml?case=<id>`. The test suite checks every case for unique keypad digits and clue ids, a culprit who is really a suspect, and that no suspect's prompt contains another suspect's clues.
+
+The same engine works for anything that is "call a character and find things out": sales and support role-play drills, interview practice, language practice, or an escape room hotline.
+
+## Screenshots
+
+`node scripts/board-snapshot.ts docs/board.png` plays a scripted game through the real server (no phone, no API key) and screenshots the case board with headless Chromium. Add `--mid` to stop before the accusation.
 
 ## License
 
