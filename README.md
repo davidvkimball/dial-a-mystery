@@ -4,10 +4,11 @@
 
 A murder mystery you play with a phone call. Dial in, hear the case, and press a key to be patched through to a suspect. Every suspect is a live AI voice with their own personality, alibi, secret, and clues, running on Twilio ConversationRelay and Claude.
 
-Two cases ship with it:
+Three cases ship with it:
 
 - **The Last Light at Gull Point** (`gull-point`). The lighthouse keeper is dead at the bottom of the tower stairs. Four people were stranded on the island by the storm. You have a phone, a switchboard operator, and one accusation.
 - **Dead Air at 1340 AM** (`dead-air`). The late-night radio host went silent mid-show, poisoned at his own microphone, minutes before a big on-air announcement.
+- **Death by Dessert at the Maple Hollow Bake-Off** (`bake-off`). A cozy one: the head judge, deathly allergic to peanuts, collapses after one bite of a certified nut-free lemon tart.
 
 ## How to play
 
@@ -48,7 +49,7 @@ pnpm install
 cp .env.example .env   # add your ANTHROPIC_API_KEY
 pnpm test              # unit and protocol tests, no keys needed
 pnpm play              # play in the terminal, no phone needed
-pnpm play dead-air     # play the other case
+pnpm play dead-air     # or bake-off, to play another case
 ```
 
 ### On a real phone
@@ -60,7 +61,7 @@ pnpm play dead-air     # play the other case
 
 ## Writing your own case
 
-A case is plain data (see `src/case.ts` and `src/cases/dead-air.ts`): a briefing, an operator voice, and suspects with a keypad digit, voice, persona, story, secret, and clues (each with a trigger describing when the suspect should let it slip). Add it to `src/cases.ts` and it is live at `/twiml?case=<id>`. The test suite checks every case for unique keypad digits and clue ids, a culprit who is really a suspect, and that no suspect's prompt contains another suspect's clues.
+A case is plain data (see `src/case.ts` and `src/cases/`): a briefing, an operator voice, and suspects with a keypad digit, voice, persona, story, secret, and clues (each with a trigger describing when the suspect should let it slip). Add it to `src/cases.ts` and it is live at `/twiml?case=<id>`. The test suite checks every case for unique keypad digits and clue ids, a culprit who is really a suspect, and that no suspect's prompt contains another suspect's clues.
 
 The same engine works for anything that is "call a character and find things out": sales and support role-play drills, interview practice, language practice, or an escape room hotline.
 
