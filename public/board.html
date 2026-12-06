@@ -31,6 +31,12 @@
   #notebook li { background: var(--hit); color: #fff; padding: 10px 12px; margin-bottom: 6px; font-size: 15px; }
   #verdict { font-size: 40px; font-weight: 200; margin-top: 16px; }
   #verdict.win { color: var(--hit); } #verdict.lose { color: var(--miss); }
+  #log .nudge { color: var(--dim); font-style: italic; }
+  #score { display: none; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+  #score.show { display: grid; }
+  #score div { background: #2d2d2d; padding: 12px; }
+  #score b { display: block; font-size: 36px; font-weight: 200; }
+  #score span { font-size: 13px; color: var(--dim); text-transform: lowercase; }
   @media (max-width: 800px) { main { grid-template-columns: 1fr; } h1 { font-size: 40px; } }
   @media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
 </style>
@@ -47,6 +53,7 @@
     <h2 style="margin-top:24px">notebook</h2>
     <ul id="notebook"></ul>
     <div id="verdict"></div>
+    <div id="score" aria-live="polite"></div>
   </section>
   <section>
     <h2>the line</h2>
@@ -94,6 +101,20 @@
       const li = document.createElement("li"); li.textContent = clueNotes[e.clueId];
       document.getElementById("notebook").append(li);
       line("clue", "new clue", clueNotes[e.clueId]);
+    } else if (e.kind === "nudge") line("nudge", names[e.speaker] ?? e.speaker, e.text);
+    else if (e.kind === "ended" && e.score) {
+      const s = e.score;
+      const box = document.getElementById("score");
+      box.replaceChildren(
+        ...[[s.rank, "rank"], [s.points, "points"], [`${s.clues}/${s.totalClues}`, "clues"], [`${s.questioned}/${s.totalSuspects}`, "questioned"]].map(([v, k]) => {
+          const d = document.createElement("div");
+          const b = document.createElement("b"); b.textContent = v;
+          const sp = document.createElement("span"); sp.textContent = k;
+          d.append(b, sp);
+          return d;
+        }),
+      );
+      box.classList.add("show");
     } else if (e.kind === "accused") {
       const v = document.getElementById("verdict");
       v.textContent = e.correct ? `case closed: ${names[e.speaker]}` : `wrong: ${names[e.speaker]} is innocent`;

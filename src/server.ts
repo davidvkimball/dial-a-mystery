@@ -104,6 +104,7 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
       if (msg.type === "error") console.error("relay error:", msg.description);
       game.handle(msg).catch((err) => console.error(err));
     });
+    ws.on("close", () => game.hangUp());
   });
 
   http.listen(port);

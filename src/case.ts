@@ -27,6 +27,8 @@ export interface Suspect {
   secret: string;
   clues: Clue[];
   greeting: string;
+  /** Said in this suspect's voice if the caller goes quiet. */
+  nudge?: string;
 }
 
 export interface Case {
@@ -36,6 +38,8 @@ export interface Case {
   suspects: Suspect[];
   culpritId: string;
   solution: string;
+  /** Finishes "X is innocent, and ..." after a wrong accusation. */
+  escape: string;
 }
 
 const g = (voice: string, language = "en-US"): Voice => ({ provider: "Google", voice, language });
@@ -50,6 +54,7 @@ export const lighthouseCase: Case = {
     "and pound when you are ready to name the killer.",
   operatorVoice: g("en-US-Neural2-F"),
   culpritId: "hale",
+  escape: "the real killer just walked onto the morning ferry.",
   solution:
     "Professor Hale did it. He found Walter's logbook proving the famous 1890 shipwreck treasure was a hoax, " +
     "which would end the book deal Hale had already spent. He climbed the tower at eleven, argued, and pushed Walter. " +
@@ -62,6 +67,7 @@ export const lighthouseCase: Case = {
       role: "the victim's older sister",
       voice: g("en-GB-Neural2-C", "en-GB"),
       greeting: "This is Margaret. Make it quick, detective, I have a brother to bury.",
+      nudge: "Hello? If you have nothing to ask, detective, I have arrangements to make.",
       persona: "Sharp, grieving, defensive. Speaks in short clipped sentences. Fiercely protective of the family name.",
       story:
         "You were in the keeper's cottage all evening doing the accounts. You heard the lamp motor stop around eleven fifteen " +
@@ -89,6 +95,7 @@ export const lighthouseCase: Case = {
       role: "the assistant keeper",
       voice: g("en-US-Neural2-D"),
       greeting: "Uh, hi. Dev here. Is this about Walter? I still can't believe it.",
+      nudge: "Hello? Detective? Did the line drop? This radio static is everywhere tonight.",
       persona: "Young, nervous, talks fast, rambles when anxious, genuinely loved Walter like a mentor.",
       story:
         "You were in the radio shed from ten thirty to midnight trying to raise the coast guard about the storm. " +
@@ -114,6 +121,7 @@ export const lighthouseCase: Case = {
       role: "the ferry captain stranded by the storm",
       voice: g("en-US-Neural2-H"),
       greeting: "Captain Vega. Talk to me, detective. My boat's tied up and I'm not going anywhere.",
+      nudge: "Still on the line, detective? Dead air makes a sailor nervous.",
       persona: "Salty, blunt, warm underneath, uses sailing terms, has no patience for nonsense.",
       story:
         "You were in the boathouse checking the moorings from eleven to past midnight. " +
@@ -139,6 +147,7 @@ export const lighthouseCase: Case = {
       role: "the visiting maritime historian",
       voice: g("en-GB-Neural2-B", "en-GB"),
       greeting: "Professor Hale speaking. A dreadful business. How may I assist the inquiry?",
+      nudge: "Hello? Have I lost you, detective? These island lines are positively Victorian.",
       persona: "Charming, verbose, academic, a little pompous. Deflects with history lectures. Never confesses unless cornered by at least two pieces of evidence.",
       story:
         "Your claim: you were in the guest room reading all night and never left. " +

@@ -19,11 +19,45 @@ export type Outbound =
 export type Speaker = "operator" | string;
 
 export interface GameEvent {
-  kind: "connected" | "clue" | "said" | "heard" | "accused" | "ended";
+  kind: "connected" | "clue" | "said" | "heard" | "accused" | "ended" | "nudge";
   speaker?: Speaker;
   text?: string;
   clueId?: string;
   correct?: boolean;
+  score?: Score;
+}
+
+export interface Score {
+  solved: boolean;
+  clues: number;
+  totalClues: number;
+  questioned: number;
+  totalSuspects: number;
+  minutes: number;
+  points: number;
+  rank: string;
+}
+
+/** Points: 100 for the right answer, 10 per clue, 5 per suspect questioned, minus 1 per minute past ten. */
+export function scoreGame(input: {
+  solved: boolean;
+  clues: number;
+  totalClues: number;
+  questioned: number;
+  totalSuspects: number;
+  elapsedMs: number;
+}): Score {
+  const minutes = Math.max(0, Math.round(input.elapsedMs / 60000));
+  const raw = (input.solved ? 100 : 0) + input.clues * 10 + input.questioned * 5 - Math.max(0, minutes - 10);
+  const points = Math.max(0, raw);
+  const allClues = input.clues >= input.totalClues;
+  let rank: string;
+  if (!input.solved) rank = input.clues >= Math.ceil(input.totalClues / 2) ? "Desk Sergeant" : "Rookie";
+  else if (allClues) rank = "Chief Inspector";
+  else if (input.clues >= Math.ceil(input.totalClues / 2)) rank = "Detective Inspector";
+  else rank = "Lucky Guess";
+  const { elapsedMs: _elapsed, ...rest } = input;
+  return { ...rest, minutes, points, rank };
 }
 
 export interface GameOptions {
@@ -33,7 +67,20 @@ export interface GameOptions {
   onEvent?: (e: GameEvent) => void;
   /** How long to wait before hanging up after the final verdict. */
   hangupDelayMs?: (spokenText: string) => number;
+  /** Silence after a line finishes playing before the game nudges the caller. 0 turns nudges off. */
+  idleMs?: number;
+  /** Rough time to speak a line, so the idle timer starts after the voice stops. */
+  speechMs?: (spokenText: string) => number;
+  /** Clock, injectable for tests. */
+  now?: () => number;
 }
+
+/** About 2.6 spoken words per second for these voices. */
+export function estimateSpeechMs(text: string): number {
+  return Math.ceil(text.split(/\s+/).filter(Boolean).length / 2.6) * 1000;
+}
+
+const DEFAULT_IDLE_MS = 20_000;
 
 const OPERATOR_TOOLS: ToolSpec[] = [
   {
@@ -107,11 +154,77 @@ export class Game {
   private histories = new Map<Speaker, Turn[]>();
   private inflight: AbortController | null = null;
   private turnSeq = 0;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  private nudges = 0;
+  private readonly startedAt: number;
+  readonly questioned = new Set<string>();
 
   constructor(c: Case, brain: Brain, opts: GameOptions) {
     this.case = c;
     this.brain = brain;
     this.opts = opts;
+    this.startedAt = this.now();
+  }
+
+  private now(): number {
+    return this.opts.now?.() ?? Date.now();
+  }
+
+  /** Call when the WebSocket closes so no timers outlive the call. */
+  hangUp() {
+    this.ended = true;
+    this.cancelInflight();
+    this.clearIdle();
+  }
+
+  private clearIdle() {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+  }
+
+  /** Start the silence timer once the line we just sent has finished playing. */
+  private armIdle(spoken: string) {
+    this.clearIdle();
+    const idle = this.opts.idleMs ?? DEFAULT_IDLE_MS;
+    if (this.ended || idle <= 0) return;
+    const speech = (this.opts.speechMs ?? estimateSpeechMs)(spoken);
+    this.idleTimer = setTimeout(() => this.onIdle(), speech + idle);
+    this.idleTimer.unref?.();
+  }
+
+  private onIdle() {
+    this.idleTimer = null;
+    if (this.ended || this.inflight) return;
+    this.nudges += 1;
+    if (this.nudges >= 3) {
+      if (this.speaker !== "operator") {
+        this.speaker = "operator";
+        this.setVoice(this.case.operatorVoice);
+      }
+      const bye = "The line has gone quiet, so I will hang up. Call back when you are ready, detective. The case will keep.";
+      this.finish(bye, { solved: false, clues: this.found.size, reason: "idle" }, undefined, "nudge");
+      return;
+    }
+    let line: string;
+    if (this.accusing) line = "Still there? Press the number of the person you are accusing, or zero to keep investigating.";
+    else if (this.speaker === "operator")
+      line = "Still with me, detective? Press 1 to 4 to call a suspect, star for your notebook, or pound to name the killer.";
+    else {
+      const s = findSuspect(this.case, this.speaker);
+      line = s?.nudge ?? "Hello? Are you still there, detective?";
+    }
+    this.say(line, "nudge");
+  }
+
+  /** Speak a closing line, then hang up once it has had time to play. */
+  private finish(closing: string, handoff: Record<string, unknown>, score?: Score, kind: "said" | "nudge" = "said") {
+    this.ended = true;
+    this.cancelInflight();
+    this.clearIdle();
+    this.say(closing, kind);
+    this.emit({ kind: "ended", correct: handoff.solved === true, score });
+    const delay = this.opts.hangupDelayMs?.(closing) ?? estimateSpeechMs(closing) + 1500;
+    setTimeout(() => this.opts.send({ type: "end", handoffData: JSON.stringify(handoff) }), delay);
   }
 
   history(speaker: Speaker): Turn[] {
@@ -133,6 +246,10 @@ export class Game {
 
   async handle(msg: Inbound): Promise<void> {
     if (this.ended) return;
+    if (msg.type === "dtmf" || msg.type === "prompt" || msg.type === "interrupt") {
+      this.clearIdle();
+      this.nudges = 0;
+    }
     switch (msg.type) {
       case "dtmf":
         return this.onDigit(msg.digit);
@@ -160,9 +277,10 @@ export class Game {
   }
 
   /** Speak a fixed line as the current speaker and keep it in their history. */
-  private say(text: string) {
+  private say(text: string, kind: "said" | "nudge" = "said") {
     this.opts.send({ type: "text", token: text, last: true });
-    this.emit({ kind: "said", speaker: this.speaker, text });
+    this.emit({ kind, speaker: this.speaker, text });
+    this.armIdle(text);
   }
 
   connect(target: Speaker) {
@@ -178,6 +296,7 @@ export class Game {
     const s = findSuspect(this.case, target);
     if (!s) return;
     this.setVoice(s.voice);
+    this.questioned.add(s.id);
     this.emit({ kind: "connected", speaker: s.id });
     const h = this.history(s.id);
     const line = h.length ? `${s.name.split(" ")[0]} again. What now, detective?` : s.greeting;
@@ -224,19 +343,31 @@ export class Game {
     this.say(`One shot, detective. Press ${roster}. Or zero to keep investigating.`);
   }
 
+  totalClues(): number {
+    return this.case.suspects.reduce((n, s) => n + s.clues.length, 0);
+  }
+
+  score(solved: boolean): Score {
+    return scoreGame({
+      solved,
+      clues: this.found.size,
+      totalClues: this.totalClues(),
+      questioned: this.questioned.size,
+      totalSuspects: this.case.suspects.length,
+      elapsedMs: this.now() - this.startedAt,
+    });
+  }
+
   private accuse(s: Suspect) {
     this.accusing = false;
     const correct = s.id === this.case.culpritId;
     this.emit({ kind: "accused", speaker: s.id, correct });
-    const clueCount = this.found.size;
+    const score = this.score(correct);
+    const tally = `You found ${score.clues} of ${score.totalClues} clues and questioned ${score.questioned} of ${score.totalSuspects} suspects. That is ${score.points} points. Rank: ${score.rank}.`;
     const verdict = correct
-      ? `You got it. ${this.case.solution} Case closed with ${clueCount} clues in your notebook. Fine work, detective.`
-      : `${s.name} is innocent, and the real killer just walked onto the morning ferry. ${this.case.solution} Better luck next time.`;
-    this.say(verdict);
-    this.ended = true;
-    this.emit({ kind: "ended", correct });
-    const delay = this.opts.hangupDelayMs?.(verdict) ?? Math.ceil(verdict.split(/\s+/).length / 2.6) * 1000 + 1500;
-    setTimeout(() => this.opts.send({ type: "end", handoffData: JSON.stringify({ solved: correct, clues: clueCount }) }), delay);
+      ? `You got it. ${this.case.solution} ${tally} Fine work, detective.`
+      : `${s.name} is innocent, and ${this.case.escape} ${this.case.solution} ${tally} Better luck next time.`;
+    this.finish(verdict, { solved: correct, clues: score.clues, points: score.points, rank: score.rank }, score);
   }
 
   private onInterrupt(spoken: string) {
@@ -287,6 +418,7 @@ export class Game {
         h.push({ role: "assistant", content: result.text });
         this.emit({ kind: "said", speaker, text: result.text });
       }
+      this.armIdle(result.text);
 
       for (const call of result.toolCalls) {
         if (call.name === "reveal_clue" && suspect) {

@@ -14,6 +14,7 @@ const game = new Game(lighthouseCase, new ClaudeBrain(), {
     if (m.type === "end") done = true;
   },
   hangupDelayMs: () => 0,
+  idleMs: 0,
 });
 
 console.log(`${lighthouseCase.title}\n${lighthouseCase.briefing}\n`);

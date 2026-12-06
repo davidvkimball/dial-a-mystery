@@ -1,15 +1,25 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lighthouseCase } from "../src/case.ts";
-import { Game, suspectPrompt, type Outbound } from "../src/game.ts";
+import { Game, scoreGame, suspectPrompt, type GameEvent, type Outbound } from "../src/game.ts";
 import { ScriptedBrain } from "./helpers.ts";
 
-function setup(queue: ConstructorParameters<typeof ScriptedBrain>[0] = []) {
+function setup(queue: ConstructorParameters<typeof ScriptedBrain>[0] = [], idleMs = 0) {
   const sent: Outbound[] = [];
+  const events: GameEvent[] = [];
   const brain = new ScriptedBrain(queue);
-  const game = new Game(lighthouseCase, brain, { send: (m) => sent.push(m), hangupDelayMs: () => 5 });
-  return { sent, brain, game };
+  const game = new Game(lighthouseCase, brain, {
+    send: (m) => sent.push(m),
+    onEvent: (e) => events.push(e),
+    hangupDelayMs: () => 5,
+    idleMs,
+    speechMs: () => 0,
+  });
+  return { sent, events, brain, game };
 }
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const lastToken = (sent: Outbound[]) => (sent.filter((m) => m.type === "text").at(-1) as { token: string }).token;
 
 test("pressing a digit switches the voice and plays the suspect greeting", async () => {
   const { sent, game } = setup();
@@ -77,7 +87,7 @@ test("star reads the notebook, pound starts an accusation, right answer wins and
   await new Promise((r) => setTimeout(r, 20));
   const end = sent.at(-1) as { type: string; handoffData: string };
   assert.equal(end.type, "end");
-  assert.deepEqual(JSON.parse(end.handoffData), { solved: true, clues: 0 });
+  assert.deepEqual(JSON.parse(end.handoffData), { solved: true, clues: 0, points: 100, rank: "Lucky Guess" });
 });
 
 test("wrong accusation loses", async () => {
@@ -93,4 +103,51 @@ test("every suspect prompt lists its clues and the culprit is a suspect", () => 
     for (const c of s.clues) assert.ok(p.includes(c.id));
   }
   assert.ok(lighthouseCase.suspects.some((s) => s.id === lighthouseCase.culpritId));
+});
+
+test("silence gets a nudge in the current suspect's voice, and speaking resets it", async () => {
+  const { sent, events, game } = setup([], 30);
+  await game.handle({ type: "dtmf", digit: "4" });
+  await wait(45);
+  assert.match(lastToken(sent), /Have I lost you/);
+  assert.equal(events.filter((e) => e.kind === "nudge").length, 1);
+  await game.handle({ type: "prompt", voicePrompt: "Still here.", last: true });
+  await wait(15);
+  assert.equal(events.filter((e) => e.kind === "nudge").length, 1);
+  game.hangUp();
+});
+
+test("a silent line hangs up after two nudges", async () => {
+  const { sent, game } = setup([], 10);
+  await game.handle({ type: "dtmf", digit: "2" });
+  await wait(80);
+  assert.ok(game.ended);
+  assert.equal(game.speaker, "operator");
+  const end = sent.at(-1) as { type: string; handoffData: string };
+  assert.equal(end.type, "end");
+  assert.equal(JSON.parse(end.handoffData).reason, "idle");
+});
+
+test("the verdict reads out a score and rank, and the board gets it", async () => {
+  const { sent, events, game } = setup([
+    { tokens: ["Gale and a soaked coat."], toolCalls: [{ name: "reveal_clue", input: { clue_id: "hale-coat" } }] },
+  ]);
+  await game.handle({ type: "dtmf", digit: "3" });
+  await game.handle({ type: "prompt", voicePrompt: "Who was outside?", last: true });
+  await game.handle({ type: "dtmf", digit: "#" });
+  await game.handle({ type: "dtmf", digit: "1" });
+  assert.match(lastToken(sent), /Margaret Finch is innocent, and the real killer/);
+  assert.match(lastToken(sent), /1 of 8 clues and questioned 1 of 4 suspects/);
+  const ended = events.find((e) => e.kind === "ended");
+  assert.equal(ended?.score?.rank, "Rookie");
+  assert.equal(ended?.score?.points, 15);
+});
+
+test("scoring ranks a thorough solve above a lucky guess", () => {
+  const base = { totalClues: 8, totalSuspects: 4, questioned: 4, elapsedMs: 5 * 60000 };
+  assert.equal(scoreGame({ ...base, solved: true, clues: 8 }).rank, "Chief Inspector");
+  assert.equal(scoreGame({ ...base, solved: true, clues: 4 }).rank, "Detective Inspector");
+  assert.equal(scoreGame({ ...base, solved: true, clues: 1 }).rank, "Lucky Guess");
+  assert.equal(scoreGame({ ...base, solved: false, clues: 5 }).rank, "Desk Sergeant");
+  assert.equal(scoreGame({ ...base, solved: true, clues: 8, elapsedMs: 15 * 60000 }).points, 195);
 });
