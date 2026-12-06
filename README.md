@@ -62,6 +62,18 @@ The playtest is how to tune a new case: if the AI detective never finds a clue, 
 3. In the Twilio Console, set your phone number's voice webhook (HTTP POST) to `https://<PUBLIC_HOST>/twiml` (add `?case=dead-air` or `?case=daily` to pick a case, or set `CASE` in `.env`).
 4. Open `https://<PUBLIC_HOST>/` for the case board and call the number.
 
+### Keeping a public number safe
+
+Anyone who knows the number can call it, and every call uses your Anthropic and Twilio credit. Before you share it:
+
+- Set `TWILIO_AUTH_TOKEN` (Twilio Console, Account info). Then `/twiml` and `/ended` only answer requests Twilio signed, and the relay socket only opens for the short-lived token in our own TwiML or a Twilio-signed handshake. Strangers get 403 or 401 and never reach Claude.
+- `MAX_CALLS` (default 3) caps calls at once; extra callers hear a busy message. `MAX_CALL_MINUTES` (default 20) ends long calls politely in the operator's voice.
+- Put a monthly spend limit on the Anthropic key.
+
+If calls fail right after you set `TWILIO_AUTH_TOKEN`, check the server log for `relay refused` and make sure `PUBLIC_HOST` is exactly the hostname in your Twilio webhook URL (Twilio signs the exact URL it calls).
+
+To host it for weeks instead of on your laptop, the `Dockerfile` builds a small image: set `ANTHROPIC_API_KEY`, `PUBLIC_HOST`, `TWILIO_AUTH_TOKEN` and the port your host gives you, and point the number's webhook at `https://<PUBLIC_HOST>/twiml`. The host must support WebSockets. Check `https://<PUBLIC_HOST>/health` says ok.
+
 ## Writing your own case
 
 A case is plain data (see `src/case.ts` and `src/cases/`): a briefing, an operator voice, and suspects with a keypad digit, voice, persona, story, secret, and clues (each with a trigger describing when the suspect should let it slip). Add it to `src/cases.ts` and it is live at `/twiml?case=<id>`. The test suite checks every case for unique keypad digits and clue ids, a culprit who is really a suspect, and that no suspect's prompt contains another suspect's clues.

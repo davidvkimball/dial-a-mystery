@@ -208,6 +208,17 @@ export class Game {
     this.armIdle(welcomeGreeting);
   }
 
+  /** The call has run as long as the server allows: say goodbye in the operator's voice and hang up. */
+  timeUp() {
+    if (this.ended) return;
+    if (this.speaker !== "operator") {
+      this.speaker = "operator";
+      this.setVoice(this.case.operatorVoice);
+    }
+    const bye = "We are out of time on this line, detective. Call back to pick up the case where you left it.";
+    this.finish(bye, { solved: false, clues: this.found.size, reason: "time" }, undefined, "nudge");
+  }
+
   /** Call when the WebSocket closes so no timers outlive the call. */
   hangUp() {
     this.ended = true;
