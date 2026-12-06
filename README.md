@@ -50,7 +50,10 @@ cp .env.example .env   # add your ANTHROPIC_API_KEY
 pnpm test              # unit and protocol tests, no keys needed
 pnpm play              # play in the terminal, no phone needed
 pnpm play dead-air     # or bake-off, to play another case
+pnpm playtest bake-off 5   # Claude plays detective 5 times; prints transcripts and a solve rate
 ```
+
+The playtest is how to tune a new case: if the AI detective never finds a clue, the clue's trigger is too narrow, and if it solves every run in a few turns, the killer gives too much away.
 
 ### On a real phone
 
