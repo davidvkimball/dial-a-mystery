@@ -15,6 +15,7 @@ export interface StreamingClient {
       options?: { signal?: AbortSignal },
     ): {
       on(event: "text", listener: (delta: string) => void): unknown;
+      on(event: "contentBlock", listener: (block: Anthropic.ContentBlock) => void): unknown;
       finalMessage(): Promise<Pick<Anthropic.Message, "content" | "stop_reason">>;
     };
   };
@@ -44,6 +45,9 @@ export class ClaudeBrain implements Brain {
       stream.on("text", (delta: string) => {
         text += delta;
         req.onToken(delta);
+      });
+      stream.on("contentBlock", (block: Anthropic.ContentBlock) => {
+        if (block.type === "tool_use") req.onToolCall?.({ name: block.name, input: (block.input ?? {}) as Record<string, unknown> });
       });
       const final = await stream.finalMessage();
 

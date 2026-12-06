@@ -6,7 +6,7 @@ export const bakeOffCase: Case = {
   id: "bake-off",
   title: "Death by Dessert at the Maple Hollow Bake-Off",
   briefing:
-    "This afternoon at the Maple Hollow Harvest Fair, head judge Bernard Pike took one bite of a lemon tart and collapsed. " +
+    "This afternoon at the Maple Hollow Harvest Fair, head judge Bernard Pike took one bite of a lemon tart at the judges' table, inside the judging tent, and collapsed. " +
     "Bernard had a deadly peanut allergy, and every entry was certified nut free. His emergency pen was missing from his jacket. " +
     "Press 1 for Hattie, the three time champion baker. Press 2 for Theo, last year's winner. Press 3 for Mayor Dot Fenwick, who runs the fair. " +
     "Press 4 for Celeste Varga, the celebrity guest judge. Press star to hear your notebook, zero to come back to me, " +
@@ -30,7 +30,8 @@ export const bakeOffCase: Case = {
       nudge: "Hello? Are you there, dear? My oven timer has more to say than you.",
       persona: "Proud, warm, prickly about her baking, a bit of a gossip. Uses baking metaphors. Defensive because the fatal slice was hers.",
       story:
-        "You were at your booth all afternoon except the three o'clock break, when you went to the fair office to file your ribbon paperwork. " +
+        "You were at your booth all afternoon except the three o'clock break, when you went to the fair office to file your ribbon paperwork, " +
+        "cutting through the judging tent on the way because it is the shortest route. " +
         "You plated your lemon tart, entry seven, yourself at two thirty. You are also the fair's allergy steward and checked every entry's ingredient card.",
       secret: "Your famous pie crusts come from the grocery store freezer aisle. You would rather die than have Maple Hollow find out.",
       clues: [
@@ -41,7 +42,7 @@ export const bakeOffCase: Case = {
         },
         {
           id: "jacket-hook",
-          note: "During the break Bernard's jacket hung unattended on a hook in the empty judges' tent. The medics found his emergency pen was not in it.",
+          note: "Cutting through the empty judging tent during the break, Hattie saw Bernard's jacket hanging unattended on a hook. The medics later found his emergency pen was not in it.",
           trigger: "Share it if asked about the break, the judges' tent, Bernard's jacket, or his emergency pen.",
         },
       ],
@@ -67,7 +68,7 @@ export const bakeOffCase: Case = {
         },
         {
           id: "chef-whites",
-          note: "During the break Theo saw a woman in a white chef's jacket slip into the empty judges' tent through the back flap.",
+          note: "During the break Theo saw a woman slip into the empty judging tent through the back flap: white chef's jacket, sleek silver bun, exactly like Celeste on her TV show.",
           trigger: "Share it if asked who went near the judges' tent, who you saw during the break, or anyone acting oddly.",
         },
       ],
@@ -88,12 +89,12 @@ export const bakeOffCase: Case = {
       clues: [
         {
           id: "order-card",
-          note: "The tasting order card was rewritten during the break in Celeste's handwriting, moving entry seven to Bernard's first bite.",
+          note: "The tasting order card was rewritten during the break in Celeste's looping handwriting, moving entry seven to Bernard's first bite. Celeste is the only judge who wears chef's whites.",
           trigger: "Share it if asked about the tasting order, the judging schedule, who handled the paperwork, or how the tart reached Bernard.",
         },
         {
           id: "the-column",
-          note: "That morning Bernard told Dot his Monday newspaper column would 'curdle a certain someone's career', and showed her his late wife's handwritten recipe notebook.",
+          note: "That morning Bernard told Dot his Monday column would expose 'a certain celebrity cookbook' as stolen, and showed her his late wife's handwritten recipe notebook as proof.",
           trigger: "Share it if asked what Bernard was working on, whether anyone had reason to hurt him, or about his late wife.",
         },
       ],
@@ -123,8 +124,8 @@ export const bakeOffCase: Case = {
         },
         {
           id: "celeste-slip",
-          note: "Celeste slipped: she said Bernard 'should never have touched anything with peanut oil on it', before anyone told her it was peanut oil.",
-          trigger: "Let it slip once, naturally, if the detective asks how Bernard died, about the tart, or about his allergy.",
+          note: "Celeste slipped: she said 'a few drops were all it took', though nobody has told her the oil was dropped onto the tart, and she claims she spent the break in the green room.",
+          trigger: "Let it slip once, naturally, if the detective asks how Bernard died, about the tart, or about his allergy. Say it as a sigh of sympathy, then move on quickly.",
         },
       ],
     },

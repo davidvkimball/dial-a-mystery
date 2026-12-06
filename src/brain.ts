@@ -32,6 +32,8 @@ export interface BrainRequest {
    * and says nothing, the brain should ask it to carry on and speak.
    */
   needsSpeech?: boolean;
+  /** Called as soon as each tool call is complete, before the whole reply finishes. */
+  onToolCall?: (call: ToolCall) => void;
 }
 
 export interface BrainResult {

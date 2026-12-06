@@ -39,9 +39,11 @@ export async function playtest(c: Case, suspectsBrain: Brain, detective: Brain, 
     send: (m) => {
       if (m.type === "text") {
         current += m.token;
-        if (m.last && current.trim()) {
-          heard.push(current.trim());
-          result.transcript.push(`  ${current.trim()}`);
+        if (m.last) {
+          if (current.trim()) {
+            heard.push(current.trim());
+            result.transcript.push(`  ${current.trim()}`);
+          }
           current = "";
         }
       }
@@ -76,6 +78,9 @@ export async function playtest(c: Case, suspectsBrain: Brain, detective: Brain, 
     if (key) {
       result.transcript.push(`> [${key[1]}]`);
       await game.handle({ type: "dtmf", digit: key[1] });
+      // Anything said alongside the key press, like "[press 4] Hello, Professor", is spoken after it.
+      const rest = action.replace(key[0], "").trim();
+      if (rest && !game.ended) await game.handle({ type: "prompt", voicePrompt: rest, last: true });
     } else {
       result.transcript.push(`> ${action}`);
       await game.handle({ type: "prompt", voicePrompt: action, last: true });

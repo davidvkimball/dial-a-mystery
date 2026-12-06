@@ -282,3 +282,19 @@ test("blank replies are not stored, and an operator who does nothing says so", a
 test("naming the victim in an accusation does not confuse it", () => {
   assert.equal(suspectNamedIn(lighthouseCase, "Hale killed Walter Finch")?.id, "hale");
 });
+
+test("a clue reported early and again in the final result lands once", async () => {
+  const { events, game } = setup([{ tokens: ["Soaked coat, by my stove."], toolCalls: [{ name: "reveal_clue", input: { clue_id: "hale-coat" } }] }]);
+  await game.handle({ type: "dtmf", digit: "3" });
+  await game.handle({ type: "prompt", voicePrompt: "Anyone outside?", last: true });
+  assert.ok(game.found.has("hale-coat"));
+  assert.equal(events.filter((e) => e.kind === "clue").length, 1);
+});
+
+test("a clue revealed without a word is not counted, and the suspect asks again", async () => {
+  const { sent, game } = setup([{ tokens: [""], toolCalls: [{ name: "reveal_clue", input: { clue_id: "hale-coat" } }] }]);
+  await game.handle({ type: "dtmf", digit: "3" });
+  await game.handle({ type: "prompt", voicePrompt: "Anyone outside?", last: true });
+  assert.equal(game.found.size, 0);
+  assert.match(lastToken(sent), /line cut out/);
+});

@@ -20,6 +20,7 @@ export class ScriptedBrain implements Brain {
       req.onToken(t);
       await new Promise((r) => setTimeout(r, 1));
     }
+    for (const call of next.toolCalls ?? []) req.onToolCall?.(call);
     return { text: next.tokens.join(""), toolCalls: next.toolCalls ?? [] };
   }
 }

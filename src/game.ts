@@ -477,6 +477,15 @@ export class Game {
     const tools = suspect ? suspectTools(suspect) : OPERATOR_TOOLS;
 
     let streamed = false;
+    // A clue counts once the caller has heard the line that reveals it, even if they cut in before the reply finishes.
+    const revealClue = (input: Record<string, unknown>) => {
+      if (!suspect) return;
+      const id = String(input.clue_id ?? "");
+      if (suspect.clues.some((c) => c.id === id) && !this.found.has(id)) {
+        this.found.add(id);
+        this.emit({ kind: "clue", speaker, clueId: id });
+      }
+    };
     try {
       const result = await this.brain.respond({
         system,
@@ -489,6 +498,9 @@ export class Game {
           streamed = true;
           this.utteranceOpen = true;
           this.opts.send({ type: "text", token, last: false });
+        },
+        onToolCall: (call) => {
+          if (call.name === "reveal_clue" && streamed) revealClue(call.input);
         },
       });
       if (controller.signal.aborted || seq !== this.turnSeq) return;
@@ -505,18 +517,14 @@ export class Game {
       let acted = false;
 
       for (const call of result.toolCalls) {
-        if (call.name === "reveal_clue" && suspect) {
-          const id = String(call.input.clue_id ?? "");
-          if (suspect.clues.some((c) => c.id === id) && !this.found.has(id)) {
-            this.found.add(id);
-            this.emit({ kind: "clue", speaker, clueId: id });
-          }
-        }
+        // Only a clue that was actually said out loud goes in the notebook.
+        if (call.name === "reveal_clue" && spoke) revealClue(call.input);
         if (call.name === "connect_call" && !suspect) {
           const target = findSuspect(this.case, String(call.input.suspect_id ?? ""));
           if (target) {
             this.connect(target.id);
             acted = true;
+            break;
           }
         }
         if (call.name === "start_accusation" && !suspect) {
@@ -525,7 +533,9 @@ export class Game {
           break;
         }
       }
-      if (!spoke && !acted) this.say(`Sorry, detective, I didn't catch that. Say a name, or press ${this.keyRange()}.`);
+      if (!spoke && !acted) {
+        this.say(suspect ? "Sorry, detective, the line cut out. Say that again?" : `Sorry, detective, I didn't catch that. Say a name, or press ${this.keyRange()}.`);
+      }
     } catch (err) {
       if (controller.signal.aborted) return;
       console.error("brain error", err);
