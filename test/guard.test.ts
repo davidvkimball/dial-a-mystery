@@ -120,3 +120,32 @@ test("long calls end politely in the operator's voice", async () => {
     s.close();
   }
 });
+
+test("callers ringing at the same moment cannot slip past the cap", async () => {
+  const s = await boot({ maxCalls: 1 });
+  try {
+    const [a, b] = await Promise.all([signedPost(s.port, "/twiml", { CallSid: "CA1" }), signedPost(s.port, "/twiml", { CallSid: "CA2" })]);
+    const both = [await a.text(), await b.text()];
+    assert.equal(both.filter((x) => /ConversationRelay/.test(x)).length, 1);
+    assert.equal(both.filter((x) => /busy/.test(x)).length, 1);
+  } finally {
+    s.close();
+  }
+});
+
+test("signature check copes with a proxy host list and an explicit :443", async () => {
+  const s = await boot({ publicHost: undefined });
+  try {
+    const form = { CallSid: "CA1" };
+    const sig = twilioSignature(TOKEN, "https://dial.example.com:443/twiml", form);
+    const res = await fetch(`http://127.0.0.1:${s.port}/twiml`, {
+      method: "POST",
+      headers: { "x-twilio-signature": sig, "x-forwarded-host": "dial.example.com, internal.proxy" },
+      body: new URLSearchParams(form),
+    });
+    assert.equal(res.status, 200);
+    assert.match(await res.text(), /wss:\/\/dial\.example\.com\/relay\?token=/);
+  } finally {
+    s.close();
+  }
+});

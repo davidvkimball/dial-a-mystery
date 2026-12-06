@@ -24,6 +24,9 @@ export function twiml(c: Case, wsUrl: string, actionUrl?: string): string {
   );
 }
 
+const RELAY_TOKEN_TTL_MS = 60_000;
+const HEARTBEAT_MS = 30_000;
+
 export interface ServerOptions {
   brain: Brain;
   publicHost?: string;
@@ -80,33 +83,54 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
   const maxCalls = opts.maxCalls ?? 3;
   const maxCallMs = opts.maxCallMs ?? 20 * 60_000;
   let activeCalls = 0;
-  // Twilio signs the exact public URL it requested, so rebuild it from the public host.
-  const signedBy = (req: IncomingMessage, host: unknown, form: Record<string, string>) =>
-    !authToken || validTwilioRequest(authToken, `https://${host}${req.url ?? "/"}`, form, req.headers["x-twilio-signature"] as string | undefined);
+  // Slots handed out by /twiml whose socket has not opened yet (token nonce -> expiry),
+  // so callers who ring at the same moment cannot slip past the cap.
+  const reserved = new Map<string, number>();
+  const busy = () => {
+    const now = Date.now();
+    for (const [nonce, until] of reserved) if (until < now) reserved.delete(nonce);
+    return activeCalls + reserved.size >= maxCalls;
+  };
+  const publicHost = (req: IncomingMessage) =>
+    opts.publicHost ?? String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "").split(",")[0].trim();
+  // Twilio signs the exact URL it requested. Rebuild it from the public host, with and without :443.
+  const signedUrls = (scheme: string, req: IncomingMessage) => {
+    const host = publicHost(req).replace(/:443$/, "");
+    return [`${scheme}://${host}${req.url ?? "/"}`, `${scheme}://${host}:443${req.url ?? "/"}`];
+  };
+  const signedBy = (req: IncomingMessage, form: Record<string, string>) => {
+    if (!authToken) return true;
+    const sig = req.headers["x-twilio-signature"] as string | undefined;
+    return signedUrls("https", req).some((u) => validTwilioRequest(authToken, u, form, sig));
+  };
 
   const http = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     if (url.pathname === "/twiml") {
-      const host = opts.publicHost ?? req.headers["x-forwarded-host"] ?? req.headers.host;
+      const host = publicHost(req);
       const form = await readForm(req);
-      if (!signedBy(req, host, form)) {
+      if (!signedBy(req, form)) {
         res.writeHead(403).end("forbidden");
         return;
       }
       res.writeHead(200, { "content-type": "text/xml" });
-      if (activeCalls >= maxCalls) {
+      if (busy()) {
         res.end(busyTwiml);
         return;
       }
-      const relay = authToken ? `wss://${host}/relay?token=${issueRelayToken(authToken)}` : `wss://${host}/relay`;
+      let relay = `wss://${host}/relay`;
+      if (authToken) {
+        const token = issueRelayToken(authToken, RELAY_TOKEN_TTL_MS);
+        reserved.set(token.split(".")[1], Date.now() + RELAY_TOKEN_TTL_MS);
+        relay += `?token=${token}`;
+      }
       res.end(twiml(findCase(url.searchParams.get("case"), defaultCase), relay, `https://${host}/ended`));
       return;
     }
     if (url.pathname === "/ended") {
       // Twilio calls this when the ConversationRelay session ends, with our end message's handoffData.
-      const host = opts.publicHost ?? req.headers["x-forwarded-host"] ?? req.headers.host;
       const form = await readForm(req);
-      if (!signedBy(req, host, form)) {
+      if (!signedBy(req, form)) {
         res.writeHead(403).end("forbidden");
         return;
       }
@@ -157,10 +181,11 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
   const relayAllowed = (req: IncomingMessage) => {
     const token = new URL(req.url ?? "/", "http://localhost").searchParams.get("token");
     if (checkRelayToken(authToken!, token)) return true;
-    const host = opts.publicHost ?? req.headers["x-forwarded-host"] ?? req.headers.host;
     const sig = req.headers["x-twilio-signature"] as string | undefined;
-    return [`wss://${host}${req.url}`, `https://${host}${req.url}`].some((u) => validTwilioRequest(authToken!, u, {}, sig));
+    return [...signedUrls("wss", req), ...signedUrls("https", req)].some((u) => validTwilioRequest(authToken!, u, {}, sig));
   };
+  // The slot this socket's TwiML reserved, if any (it is in use from now on).
+  const nonceOf = (req: IncomingMessage) => new URL(req.url ?? "/", "http://localhost").searchParams.get("token")?.split(".")[1];
   const wss = new WebSocketServer({
     server: http,
     path: "/relay",
@@ -170,7 +195,12 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
         console.warn(`relay refused: no valid token or Twilio signature on ${info.req.url}`);
         return done(false, 401, "Unauthorized");
       }
-      if (activeCalls >= maxCalls) return done(false, 503, "Busy");
+      const nonce = nonceOf(info.req);
+      if (nonce && reserved.has(nonce)) {
+        reserved.delete(nonce);
+        return done(true);
+      }
+      if (busy()) return done(false, 503, "Busy");
       done(true);
     },
   });
@@ -178,8 +208,19 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
     activeCalls += 1;
     let callId = `call-${Date.now().toString(36)}`;
     let game: Game | null = null;
-    const timer = setTimeout(() => game?.timeUp(), maxCallMs);
-    timer.unref?.();
+    // Time limit: say goodbye; if the socket is somehow still open 30 s later, cut it.
+    const timer = setTimeout(() => (game ? game.timeUp() : ws.terminate()), maxCallMs);
+    const hardStop = setTimeout(() => ws.terminate(), maxCallMs + 30_000);
+    // Heartbeat: a connection that dies silently must not hold a call slot for hours.
+    let alive = true;
+    ws.on("pong", () => (alive = true));
+    const heartbeat = setInterval(() => {
+      if (!alive) return ws.terminate();
+      alive = false;
+      ws.ping();
+    }, HEARTBEAT_MS);
+    for (const t of [timer, hardStop, heartbeat]) t.unref?.();
+    ws.on("error", (err) => console.error("relay socket error:", err.message));
     // The game starts on the setup message, which carries the caseId <Parameter> from the TwiML.
     const start = (caseId?: unknown) => {
       const theCase = findCase(typeof caseId === "string" ? caseId : undefined, defaultCase);
@@ -214,6 +255,8 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
     ws.on("close", () => {
       activeCalls -= 1;
       clearTimeout(timer);
+      clearTimeout(hardStop);
+      clearInterval(heartbeat);
       game?.hangUp();
     });
   });
