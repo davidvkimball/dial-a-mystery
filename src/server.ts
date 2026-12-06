@@ -126,7 +126,10 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
       if (msg.type === "setup") {
         if (typeof msg.callSid === "string") callId = msg.callSid;
         const params = msg.customParameters as Record<string, unknown> | undefined;
-        game ??= start(params?.caseId);
+        if (!game) {
+          game = start(params?.caseId);
+          game.begin();
+        }
         return;
       }
       if (msg.type === "error") console.error("relay error:", msg.description);

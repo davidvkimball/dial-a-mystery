@@ -171,3 +171,20 @@ test("scoring ranks a thorough solve above a lucky guess", () => {
   assert.equal(scoreGame({ ...base, solved: false, clues: 5 }).rank, "Desk Sergeant");
   assert.equal(scoreGame({ ...base, solved: true, clues: 8, elapsedMs: 15 * 60000 }).points, 195);
 });
+
+test("silence during and after the welcome briefing gets the operator's nudge", async () => {
+  const { sent, game } = setup([], 10);
+  game.begin("short greeting");
+  await wait(25);
+  assert.match(lastToken(sent), /Press 1 to 4 to call a suspect/);
+  game.hangUp();
+});
+
+test("the operator knows who has been questioned, for hints", async () => {
+  const { brain, game } = setup([{ tokens: ["Try the captain."] }]);
+  await game.handle({ type: "dtmf", digit: "4" });
+  await game.handle({ type: "dtmf", digit: "0" });
+  await game.handle({ type: "prompt", voicePrompt: "Any hints?", last: true });
+  assert.match(brain.calls[0].system, /Professor Julian Hale, .*already questioned/);
+  assert.match(brain.calls[0].system, /Captain Rosa Vega, .*not questioned yet/);
+});

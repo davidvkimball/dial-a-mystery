@@ -128,8 +128,10 @@ export function suspectPrompt(c: Case, s: Suspect): string {
   ].join("\n\n");
 }
 
-export function operatorPrompt(c: Case, found: string[]): string {
-  const roster = c.suspects.map((s) => `- ${s.id}: ${s.name}, ${s.role} (keypad ${s.digit})`).join("\n");
+export function operatorPrompt(c: Case, found: string[], questioned: ReadonlySet<string> = new Set()): string {
+  const roster = c.suspects
+    .map((s) => `- ${s.id}: ${s.name}, ${s.role} (keypad ${s.digit}${questioned.has(s.id) ? ", already questioned" : ", not questioned yet"})`)
+    .join("\n");
   const notes = found.length ? found.join("\n") : "Nothing yet.";
   return [
     `You are the night operator at the county police switchboard, a calm, dry, friendly voice helping a detective solve: ${c.title}.`,
@@ -170,6 +172,17 @@ export class Game {
     return this.opts.now?.() ?? Date.now();
   }
 
+  /** "1 to 4" for the usual four suspects. */
+  private keyRange(): string {
+    const digits = this.case.suspects.map((s) => s.digit);
+    return digits.length > 1 ? `${digits[0]} to ${digits.at(-1)}` : digits[0];
+  }
+
+  /** The call has connected and Twilio is reading the welcome greeting: start listening for silence after it. */
+  begin(welcomeGreeting = `${this.case.title}. ${this.case.briefing}`) {
+    this.armIdle(welcomeGreeting);
+  }
+
   /** Call when the WebSocket closes so no timers outlive the call. */
   hangUp() {
     this.ended = true;
@@ -208,7 +221,7 @@ export class Game {
     let line: string;
     if (this.accusing) line = "Still there? Press the number of the person you are accusing, or zero to keep investigating.";
     else if (this.speaker === "operator")
-      line = "Still with me, detective? Press 1 to 4 to call a suspect, star for your notebook, or pound to name the killer.";
+      line = `Still with me, detective? Press ${this.keyRange()} to call a suspect, star for your notebook, or pound to name the killer.`;
     else {
       const s = findSuspect(this.case, this.speaker);
       line = s?.nudge ?? "Hello? Are you still there, detective?";
@@ -395,7 +408,7 @@ export class Game {
     else h.push({ role: "user", content: said });
 
     const suspect = speaker === "operator" ? undefined : findSuspect(this.case, speaker);
-    const system = suspect ? suspectPrompt(this.case, suspect) : operatorPrompt(this.case, this.notebook());
+    const system = suspect ? suspectPrompt(this.case, suspect) : operatorPrompt(this.case, this.notebook(), this.questioned);
     const tools = suspect ? suspectTools(suspect) : OPERATOR_TOOLS;
 
     let streamed = false;
