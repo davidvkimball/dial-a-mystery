@@ -2,8 +2,6 @@
 
 ![Dial-a-Mystery: a murder mystery you solve by phone](docs/cover.png)
 
-![How it works: phone, Twilio ConversationRelay, game engine, Claude, live case board](docs/how-it-works.png)
-
 A murder mystery you play with a phone call. Dial in, hear the case, and press a key to be patched through to a suspect. Every suspect is a live AI voice with their own personality, alibi, secret, and clues, running on Twilio ConversationRelay and Claude.
 
 Two cases ship with it:
@@ -27,6 +25,8 @@ Go quiet and whoever is on the line checks on you, in character. Stay silent thr
 When you accuse, you hear the solution and your score: clues found, suspects questioned, points, and a rank from Rookie to Chief Inspector.
 
 ## How it works
+
+![How it works: phone, Twilio ConversationRelay, game engine, Claude, live case board](docs/how-it-works.png)
 
 - `POST /twiml` returns `<Connect><ConversationRelay>` with DTMF detection on and the case briefing as the welcome greeting. `/twiml?case=dead-air` picks a case, `?case=daily` rotates one per day. The case id rides along as a `<Parameter>` and arrives in the `setup` message's `customParameters`, so each call plays its own case.
 - `/relay` is the ConversationRelay WebSocket. Each call gets its own `Game`.
