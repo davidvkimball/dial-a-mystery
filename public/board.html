@@ -196,7 +196,8 @@
       waits.push(e.ms);
       const sorted = [...waits].sort((a, b) => a - b);
       const at = (q) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
-      document.getElementById("latency").textContent =
+      // A scripted test game answers in 0 ms: show the line only once a real reply has been timed.
+      document.getElementById("latency").textContent = sorted.at(-1) < 5 ? "" :
         `server time to first word: median ${(at(0.5) / 1000).toFixed(2)} s, slowest 10% ${(at(0.9) / 1000).toFixed(2)} s (${waits.length} replies)`;
       return;
     }

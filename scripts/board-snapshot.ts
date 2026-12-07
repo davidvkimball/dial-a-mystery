@@ -100,7 +100,31 @@ async function firefoxShot(): Promise<number> {
   return 0;
 }
 
-const code = process.env.BROWSER === "firefox" ? await firefoxShot() : await new Promise((r) => spawn(
+// BROWSER=firefox-screenshot uses Firefox's plain --screenshot mode (no WebDriver), which works where
+// BiDi sessions hang: a wrapper page shows the board in an iframe and holds its load event open
+// with an image answered after 3 s, so the board has drawn the game's live events by the shot.
+async function firefoxPlainShot(): Promise<number> {
+  const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
+  const { createServer } = await import("node:http");
+  const wrap = createServer((req, res) => {
+    if (req.url === "/wait") { setTimeout(() => res.writeHead(200, { "content-type": "image/png" }).end(PIXEL), 3000); return; }
+    res.writeHead(200, { "content-type": "text/html" }).end(
+      `<!doctype html><style>html,body{margin:0;background:#000}iframe{border:0;width:1600px;height:1000px;display:block}img{position:absolute;width:1px;height:1px}</style>` +
+      `<iframe src="http://127.0.0.1:${port}/"></iframe><img src="/wait">`,
+    );
+  });
+  await new Promise<void>((done) => wrap.listen(0, "127.0.0.1", () => done()));
+  const wport = (wrap.address() as { port: number }).port;
+  const fox = spawn("firefox", ["--headless", "--no-remote", "--profile", profile, "--screenshot", out, "--window-size=1600,1000", `http://127.0.0.1:${wport}/`], {
+    stdio: "ignore",
+    env: { ...process.env, MOZ_DISABLE_CONTENT_SANDBOX: "1", HOME: profile },
+  });
+  const code = await new Promise<number>((done) => fox.on("exit", (c) => done(c ?? 1)));
+  wrap.close();
+  return code;
+}
+
+const code = process.env.BROWSER === "firefox-screenshot" ? await firefoxPlainShot() : process.env.BROWSER === "firefox" ? await firefoxShot() : await new Promise((r) => spawn(
   process.env.CHROMIUM ?? "chromium",
   [
     "--headless",
