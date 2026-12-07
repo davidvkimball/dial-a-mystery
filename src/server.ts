@@ -222,8 +222,10 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
     for (const t of [timer, hardStop, heartbeat]) t.unref?.();
     ws.on("error", (err) => console.error("relay socket error:", err.message));
     // The game starts on the setup message, which carries the caseId <Parameter> from the TwiML.
+    let caseOfCall = defaultCase.id;
     const start = (caseId?: unknown) => {
       const theCase = findCase(typeof caseId === "string" ? caseId : undefined, defaultCase);
+      caseOfCall = theCase.id;
       const g = new Game(theCase, opts.brain, {
         send: (msg) => {
           if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
@@ -258,6 +260,8 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
       clearTimeout(hardStop);
       clearInterval(heartbeat);
       game?.hangUp();
+      // Lets the case board stop following this call and pick up the next one.
+      if (game) board.push(callId, caseOfCall, { kind: "hungup" });
     });
   });
 

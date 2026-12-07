@@ -121,6 +121,10 @@
     li.append(w, t); log.append(li); log.scrollTop = log.scrollHeight;
   }
   let currentCall = null;
+  // The board follows one call at a time, so two callers' transcripts never mix.
+  // ?call=<CallSid> pins it to one call. Otherwise it takes the next call once this one ends.
+  const pinned = new URLSearchParams(location.search).get("call");
+  let currentDone = true;
   function reset() {
     log.replaceChildren();
     document.getElementById("notebook").replaceChildren();
@@ -138,10 +142,18 @@
     queue = queue.then(() => handle(JSON.parse(m.data))).catch((err) => console.error(err));
   };
   async function handle(e) {
+    if (pinned && e.callId !== pinned) return;
     if (e.callId !== currentCall) {
+      if (!currentDone) return; // another caller: keep following the call on screen
       currentCall = e.callId;
+      currentDone = false;
       if (e.caseId && e.caseId !== loadedCase) await loadCase(e.caseId);
       reset();
+    }
+    if (e.kind === "hungup") {
+      currentDone = true;
+      line("sys", "switchboard", "Call ended. The board shows the next call when it starts.");
+      return;
     }
     if (e.kind === "connected") {
       document.querySelectorAll(".tile").forEach((t) => t.classList.toggle("live", t.id === `tile-${e.speaker}`));

@@ -19,7 +19,8 @@ export type Outbound =
 export type Speaker = "operator" | string;
 
 export interface GameEvent {
-  kind: "connected" | "clue" | "said" | "heard" | "accused" | "ended" | "nudge";
+  /** "hungup" comes from the server when the call's socket closes. */
+  kind: "connected" | "clue" | "said" | "heard" | "accused" | "ended" | "nudge" | "hungup";
   speaker?: Speaker;
   text?: string;
   clueId?: string;
