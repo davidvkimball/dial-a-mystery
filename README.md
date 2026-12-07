@@ -2,6 +2,10 @@
 
 ![Dial-a-Mystery: a murder mystery you solve by phone](docs/cover.png)
 
+> **Try it:** call **[DAVID: phone number]** · watch the live case board at **[DAVID: board URL]** · demo video: **[DAVID: YouTube link]**. Live until Feb 16, 2027. Measured on a real call: first word after you stop talking in **[DAVID: median] ms** (slowest 10%: **[DAVID: p90] ms**), from the board's latency line.
+>
+> For mystery fans and game nights: no app, no screen, just a phone. The same engine runs any case written as data, so it also fits role-play practice (sales calls, interviews).
+
 A murder mystery you play with a phone call. Dial in, hear the case, and press a key to be patched through to a suspect. Every suspect is a live AI voice with their own personality, alibi, secret, and clues, running on Twilio ConversationRelay and Claude.
 
 Three cases ship with it:
@@ -39,7 +43,7 @@ When you accuse, you hear the solution and your score: clues found, suspects que
 - ConversationRelay has no silence event, so the game runs its own timer that starts once the last line has had time to play.
 - On a verdict, the game speaks the solution and score and sends `end` with `handoffData` like `{"solved":true,"clues":6,"points":180,"rank":"Detective Inspector"}`. Twilio posts that to the `<Connect action>` URL (`/ended`), which logs it and hangs up.
 - `/` is a live case board. Open it next to the call and watch suspects light up, the transcript scroll, and clues land in the notebook in real time (Server-Sent Events). It follows one call at a time (two callers' transcripts never mix; add `?call=<CallSid>` to pin one), and catches up if you open or refresh it mid-call.
-- The board also shows how fast suspects answer: the server's time from the caller's finished sentence to the first word it sends back (median and slowest 10%), so real latency numbers can go in the write-up.
+- The board also shows how fast the voices on the line answer (suspects and operator): the server's time from the caller's finished sentence to the first word it sends back (median and slowest 10%), so real latency numbers can go in the write-up.
 
 ## Run it
 
