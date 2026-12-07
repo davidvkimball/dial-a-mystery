@@ -21,6 +21,9 @@ test("from a suspect, asking for the operator or another suspect by voice puts y
   assert.equal(game.speaker, "hale");
   await game.handle({ type: "prompt", voicePrompt: "Operator, please.", last: true } as never);
   assert.equal(game.speaker, "operator");
+  await game.handle({ type: "dtmf", digit: "1" });
+  await game.handle({ type: "prompt", voicePrompt: "Operator, put me through to Professor Hale.", last: true } as never);
+  assert.equal(game.speaker, "hale", "a named suspect goes straight through, not via the operator");
   assert.equal(brain.calls.length, 0, "navigation never waits on the model");
 });
 

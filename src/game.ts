@@ -503,9 +503,10 @@ export class Game {
         /\b(put me through|connect me|transfer me|patch me)\b/.test(lower) ||
         /\b(let me|i want to|i'd like to|i would like to|i need to|can i|could i)\s+(talk|speak)\s+(to|with)\b/.test(lower) ||
         /^(now |ok,? |okay,? )?(talk|speak) (to|with)\b/.test(lower);
-      if (/\b(operator|switchboard)\b/.test(lower) && (wantsMove || lower.split(/\s+/).length <= 4)) return this.connect("operator");
+      // A named suspect wins: "Operator, put me through to Dev" goes straight to Dev.
       const other = wantsMove ? suspectNamedIn(this.case, said) : undefined;
       if (other && other.id !== this.speaker) return this.connect(other.id);
+      if (/\b(operator|switchboard)\b/.test(lower) && (wantsMove || lower.split(/\s+/).length <= 4)) return this.connect("operator");
     }
     this.cancelInflight();
     const controller = new AbortController();
