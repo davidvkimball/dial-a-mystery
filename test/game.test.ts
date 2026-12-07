@@ -311,3 +311,13 @@ test("the welcome says who you are, how to play, and names every suspect with a 
     assert.ok(w.split(/\s+/).length <= before, `${c.id} welcome is longer than the old briefing`);
   }
 });
+
+test("each spoken reply reports one latency event, measured to its first token", async () => {
+  const { events, game } = setup([{ tokens: ["The lamp ", "snapped off."] }, { tokens: ["No."] }]);
+  await game.handle({ type: "dtmf", digit: "3" });
+  await game.handle({ type: "prompt", voicePrompt: "What happened to the lamp?", last: true });
+  await game.handle({ type: "prompt", voicePrompt: "Anything else?", last: true });
+  const lat = events.filter((e) => e.kind === "latency");
+  assert.equal(lat.length, 2);
+  for (const e of lat) assert.ok(typeof e.ms === "number" && e.ms >= 0);
+});

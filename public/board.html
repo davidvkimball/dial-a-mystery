@@ -46,6 +46,7 @@
   #score span { font-size: 13px; color: var(--dim); text-transform: lowercase; }
   @media (max-width: 800px) { main { grid-template-columns: 1fr; } h1 { font-size: 40px; } }
   @media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
+  .latency { font-size: 13px; opacity: 0.75; margin: 8px 0 0; }
 </style>
 </head>
 <body>
@@ -60,6 +61,7 @@
   </ul>
   <div id="verdict" aria-live="polite"></div>
   <div id="score" aria-live="polite"></div>
+  <p id="latency" class="latency"></p>
 </header>
 <main>
   <section>
@@ -121,6 +123,7 @@
     li.append(w, t); log.append(li); log.scrollTop = log.scrollHeight;
   }
   let currentCall = null;
+  let waits = [];
   // The board follows one call at a time, so two callers' transcripts never mix.
   // ?call=<CallSid> pins it to one call. Otherwise it takes the next call once this one ends.
   const pinned = new URLSearchParams(location.search).get("call");
@@ -131,6 +134,8 @@
     document.querySelectorAll(".tile").forEach((t) => t.classList.remove("live", "met"));
     document.querySelectorAll("[data-clue]").forEach((c) => c.classList.remove("on"));
     const v = document.getElementById("verdict"); v.textContent = ""; v.className = "";
+    waits = [];
+    document.getElementById("latency").textContent = "";
     document.getElementById("score").classList.remove("show");
   }
 
@@ -149,6 +154,14 @@
       currentDone = false;
       if (e.caseId && e.caseId !== loadedCase) await loadCase(e.caseId);
       reset();
+    }
+    if (e.kind === "latency") {
+      waits.push(e.ms);
+      const sorted = [...waits].sort((a, b) => a - b);
+      const at = (q) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
+      document.getElementById("latency").textContent =
+        `server time to first word: median ${(at(0.5) / 1000).toFixed(2)} s, slowest 10% ${(at(0.9) / 1000).toFixed(2)} s (${waits.length} replies)`;
+      return;
     }
     if (e.kind === "hungup") {
       currentDone = true;

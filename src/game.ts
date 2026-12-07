@@ -20,7 +20,9 @@ export type Speaker = "operator" | string;
 
 export interface GameEvent {
   /** "hungup" comes from the server when the call's socket closes. */
-  kind: "connected" | "clue" | "said" | "heard" | "accused" | "ended" | "nudge" | "hungup";
+  kind: "connected" | "clue" | "said" | "heard" | "accused" | "ended" | "nudge" | "hungup" | "latency";
+  /** For "latency": milliseconds from the caller's finished sentence to the first word sent back. */
+  ms?: number;
   speaker?: Speaker;
   text?: string;
   clueId?: string;
@@ -489,6 +491,7 @@ export class Game {
     const tools = suspect ? suspectTools(suspect) : OPERATOR_TOOLS;
 
     let streamed = false;
+    const heardAt = this.now();
     // A clue counts once the caller has heard the line that reveals it, even if they cut in before the reply finishes.
     const revealClue = (input: Record<string, unknown>) => {
       if (!suspect) return;
@@ -507,6 +510,7 @@ export class Game {
         signal: controller.signal,
         onToken: (token) => {
           if (controller.signal.aborted || !token) return;
+          if (!streamed) this.emit({ kind: "latency", speaker, ms: this.now() - heardAt });
           streamed = true;
           this.utteranceOpen = true;
           this.opts.send({ type: "text", token, last: false });
