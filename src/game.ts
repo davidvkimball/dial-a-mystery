@@ -435,9 +435,10 @@ export class Game {
     const said = text.trim();
     if (!said) return;
     this.emit({ kind: "heard", speaker: this.speaker, text: said });
+    // Backing out wins over a name: "never mind, let me talk to Dev" must not accuse Dev.
+    if (/\b(never ?mind|not yet|keep investigating|go back|cancel)\b/i.test(said)) return this.connect("operator");
     const s = suspectNamedIn(this.case, said);
     if (s) return this.accuse(s);
-    if (/\b(never ?mind|not yet|keep investigating|go back|cancel)\b/i.test(said)) return this.connect("operator");
     this.say(`I need one name, detective. Say it, or press ${this.keyRange()}. Zero to keep investigating.`);
   }
 

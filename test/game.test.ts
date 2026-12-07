@@ -231,6 +231,11 @@ test("spoken accusations match names and titles, and back out on request", async
   await game.handle({ type: "prompt", voicePrompt: "Actually, not yet.", last: true });
   assert.equal(game.accusing, false);
   assert.equal(game.ended, false);
+  // Backing out with a name in the sentence still backs out instead of accusing that suspect.
+  await game.handle({ type: "dtmf", digit: "#" });
+  await game.handle({ type: "prompt", voicePrompt: "Never mind, let me talk to Dev first.", last: true });
+  assert.equal(game.accusing, false);
+  assert.equal(game.ended, false);
 });
 
 test("talking over a nudge does not overwrite the suspect's real answer", async () => {

@@ -5,11 +5,11 @@
   "type": "module",
   "description": "A murder mystery you play by phone. Every suspect is a live AI voice on a Twilio ConversationRelay call.",
   "scripts": {
-    "start": "node src/server.ts",
-    "dev": "node --watch src/server.ts",
+    "start": "node --env-file-if-exists=.env src/server.ts",
+    "dev": "node --env-file-if-exists=.env --watch src/server.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
-    "play": "node scripts/play-in-terminal.ts",
+    "play": "node --env-file-if-exists=.env scripts/play-in-terminal.ts",
     "playtest": "node --env-file=.env scripts/playtest.ts"
   },
   "engines": {

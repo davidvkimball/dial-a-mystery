@@ -43,8 +43,9 @@ export class ClaudeBrain implements Brain {
 
   constructor(opts: { apiKey?: string; model?: string; fallbackModel?: string | null; client?: StreamingClient; retryDelayMs?: number } = {}) {
     this.client = opts.client ?? new Anthropic({ apiKey: opts.apiKey ?? process.env.ANTHROPIC_API_KEY, maxRetries: 0 });
-    this.model = opts.model ?? process.env.CLAUDE_MODEL ?? DEFAULT_MODEL;
-    const fb = opts.fallbackModel !== undefined ? opts.fallbackModel : (process.env.FALLBACK_MODEL ?? DEFAULT_FALLBACK_MODEL);
+    // Empty values (a blank line in .env) mean "use the default".
+    this.model = opts.model || process.env.CLAUDE_MODEL || DEFAULT_MODEL;
+    const fb = opts.fallbackModel !== undefined ? opts.fallbackModel : (process.env.FALLBACK_MODEL || DEFAULT_FALLBACK_MODEL);
     this.fallback = fb && fb !== "none" && fb !== this.model ? fb : null;
     this.retryDelayMs = opts.retryDelayMs ?? 300;
   }

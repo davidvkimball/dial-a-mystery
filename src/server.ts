@@ -303,7 +303,7 @@ if (import.meta.main) {
   const minutes = Number(process.env.MAX_CALL_MINUTES);
   const { port } = startServer({
     brain: new ClaudeBrain(),
-    publicHost: process.env.PUBLIC_HOST,
+    publicHost: process.env.PUBLIC_HOST || undefined, // blank in .env means "use the request host"
     twilioAuthToken: process.env.TWILIO_AUTH_TOKEN || undefined,
     maxCalls: Number(process.env.MAX_CALLS) || undefined,
     maxCallMs: minutes > 0 ? minutes * 60_000 : undefined,
