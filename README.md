@@ -38,8 +38,8 @@ When you accuse, you hear the solution and your score: clues found, suspects que
 - `interrupt` messages trim the suspect's memory to the words the caller actually heard.
 - ConversationRelay has no silence event, so the game runs its own timer that starts once the last line has had time to play.
 - On a verdict, the game speaks the solution and score and sends `end` with `handoffData` like `{"solved":true,"clues":6,"points":180,"rank":"Detective Inspector"}`. Twilio posts that to the `<Connect action>` URL (`/ended`), which logs it and hangs up.
-- The board also shows how fast suspects answer: the server's time from the caller's finished sentence to the first word it sends back (median and slowest 10%), so real latency numbers can go in the write-up.
 - `/` is a live case board. Open it next to the call and watch suspects light up, the transcript scroll, and clues land in the notebook in real time (Server-Sent Events). It follows one call at a time (two callers' transcripts never mix; add `?call=<CallSid>` to pin one), and catches up if you open or refresh it mid-call.
+- The board also shows how fast suspects answer: the server's time from the caller's finished sentence to the first word it sends back (median and slowest 10%), so real latency numbers can go in the write-up.
 
 ## Run it
 
