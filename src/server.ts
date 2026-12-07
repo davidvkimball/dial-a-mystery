@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
 import { WebSocketServer, type WebSocket } from "ws";
-import type { Case } from "./case.ts";
+import { welcome, type Case } from "./case.ts";
 import { findCase } from "./cases.ts";
 import { Game, type GameEvent, type Inbound } from "./game.ts";
 import type { Brain } from "./brain.ts";
@@ -16,7 +16,7 @@ export function twiml(c: Case, wsUrl: string, actionUrl?: string): string {
   return (
     `<?xml version="1.0" encoding="UTF-8"?>` +
     `<Response><Connect${actionUrl ? ` action="${escapeXml(actionUrl)}"` : ""}>` +
-    `<ConversationRelay url="${escapeXml(wsUrl)}" welcomeGreeting="${escapeXml(`${c.title}. ${c.briefing}`)}" ` +
+    `<ConversationRelay url="${escapeXml(wsUrl)}" welcomeGreeting="${escapeXml(welcome(c))}" ` +
     `ttsProvider="${v.provider}" voice="${v.voice}" language="${v.language}" ` +
     `dtmfDetection="true" interruptible="any" welcomeGreetingInterruptible="any">` +
     `<Parameter name="caseId" value="${escapeXml(c.id)}" />` +

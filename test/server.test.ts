@@ -77,7 +77,7 @@ test("the webhook picks a case, and the call plays the case named in its setup p
   let ws: WebSocket | undefined;
   try {
     const xml = await (await fetch(`http://127.0.0.1:${port}/twiml?case=dead-air`, { method: "POST" })).text();
-    assert.match(xml, /welcomeGreeting="Dead Air at 1340 AM\./);
+    assert.match(xml, /welcomeGreeting="Dial-a-Mystery\. You&apos;re the detective\. Dead Air at 1340 AM\./);
     assert.match(xml, /<Parameter name="caseId" value="dead-air" \/><\/ConversationRelay>/);
     const json = await (await fetch(`http://127.0.0.1:${port}/case.json?case=dead-air`)).json();
     assert.equal(json.suspects[1].name, "Ray Dunn");

@@ -1,5 +1,5 @@
 import type { Brain, ToolSpec, Turn } from "./brain.ts";
-import { findSuspect, findSuspectByDigit, type Case, type Suspect, type Voice } from "./case.ts";
+import { findSuspect, findSuspectByDigit, welcome, type Case, type Suspect, type Voice } from "./case.ts";
 
 // Messages Twilio ConversationRelay sends us.
 export type Inbound =
@@ -204,7 +204,7 @@ export class Game {
   }
 
   /** The call has connected and Twilio is reading the welcome greeting: start listening for silence after it. */
-  begin(welcomeGreeting = `${this.case.title}. ${this.case.briefing}`) {
+  begin(welcomeGreeting = welcome(this.case)) {
     this.armIdle(welcomeGreeting);
   }
 

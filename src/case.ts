@@ -46,6 +46,19 @@ export interface Case {
   escape: string;
 }
 
+/**
+ * What the caller hears when the call connects: who they are, the crime in the case's own
+ * words, and how to play, kept short. The keypad roster comes from the briefing's
+ * "Press 1 for Margaret, ..." lines.
+ */
+export function welcome(c: Case): string {
+  const story = c.briefing.split(" Press ")[0];
+  const roster = [...c.briefing.matchAll(/Press (\d) for ([^.]+)/g)].map(([, digit, who]) => `${digit} for ${who}`);
+  const keys = roster.length ? `, or press ${roster.join(", ")}` : "";
+  return `Dial-a-Mystery. You're the detective. ${c.title}. ${story} ` +
+    `Just tell me who you want to talk to${keys}. Star reads your notebook, and pound names the killer.`;
+}
+
 const g = (voice: string, language = "en-US"): Voice => ({ provider: "Google", voice, language });
 
 export const lighthouseCase: Case = {

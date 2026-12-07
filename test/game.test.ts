@@ -298,3 +298,16 @@ test("a clue revealed without a word is not counted, and the suspect asks again"
   assert.equal(game.found.size, 0);
   assert.match(lastToken(sent), /line cut out/);
 });
+
+test("the welcome says who you are, how to play, and names every suspect with a key", async () => {
+  const { welcome } = await import("../src/case.ts");
+  const { cases } = await import("../src/cases.ts");
+  for (const c of cases) {
+    const w = welcome(c);
+    assert.match(w, /^Dial-a-Mystery\. You're the detective\./);
+    assert.match(w, /Just tell me who you want to talk to/);
+    for (const s of c.suspects) assert.match(w, new RegExp(`${s.digit} for `));
+    const before = `${c.title}. ${c.briefing}`.split(/\s+/).length;
+    assert.ok(w.split(/\s+/).length <= before, `${c.id} welcome is longer than the old briefing`);
+  }
+});
