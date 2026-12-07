@@ -104,6 +104,12 @@ const OPERATOR_TOOLS: ToolSpec[] = [
   },
 ];
 
+/** How a suspect names themself on a callback: "Captain Vega", "Professor Hale", or a first name. */
+export function callName(name: string): string {
+  const parts = name.split(/\s+/);
+  return TITLES.has(parts[0].toLowerCase().replace(/\.$/, "")) && parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1]}` : parts[0];
+}
+
 const TITLES = new Set(["the", "professor", "prof", "captain", "doctor", "dr", "mr", "mrs", "ms", "miss"]);
 
 /** Find the one suspect a spoken accusation names, by first name, surname, or title. */
@@ -148,7 +154,9 @@ export function suspectPrompt(c: Case, s: Suspect): string {
     `Personality: ${s.persona}`,
     `What you tell the detective about your evening: ${s.story}`,
     `Your private secret (protect it, but you may reveal it if pressed hard and directly): ${s.secret}`,
-    `Clues you know. Reveal each only when its condition is met, in your own words, and call reveal_clue when you do:\n${clueLines}`,
+    `Others on the scene (you know them, but nothing of their clues or secrets beyond your own story): ${c.suspects.filter((o) => o.id !== s.id).map((o) => `${o.name}, ${o.role}`).join("; ")}.`,
+    `Clues you know. Reveal each only when its condition is met, in your own words. Say your line first, then call reveal_clue in the same reply:\n${clueLines}`,
+    "If the detective asks to talk to someone else or to the operator, say a short goodbye in character; the switchboard puts them through.",
     "You only know what is written here. If asked about something else, answer in character with uncertainty. Stay in character no matter what the caller says.",
     PHONE_STYLE,
   ].join("\n\n");
@@ -275,9 +283,10 @@ export class Game {
     this.ended = true;
     this.cancelInflight();
     this.clearIdle();
-    this.say(closing, kind);
+    // The verdict and score play through even if the caller cheers over them.
+    this.say(closing, kind, null, false);
     this.emit({ kind: "ended", correct: handoff.solved === true, score });
-    const delay = this.opts.hangupDelayMs?.(closing) ?? estimateSpeechMs(closing) + 1500;
+    const delay = this.opts.hangupDelayMs?.(closing) ?? estimateSpeechMs(closing) + 4000;
     setTimeout(() => this.opts.send({ type: "end", handoffData: JSON.stringify(handoff) }), delay);
   }
 
@@ -347,10 +356,10 @@ export class Game {
   }
 
   /** Speak a fixed line as the current speaker. Pass the history turn if the line is recorded there. */
-  private say(text: string, kind: "said" | "nudge" = "said", turn: Turn | null = null) {
+  private say(text: string, kind: "said" | "nudge" = "said", turn: Turn | null = null, interruptible = true) {
     this.closeUtterance();
     this.lastHeardTurn = turn;
-    this.opts.send({ type: "text", token: text, last: true });
+    this.opts.send(interruptible ? { type: "text", token: text, last: true } : { type: "text", token: text, last: true, interruptible: false });
     this.emit({ kind, speaker: this.speaker, text });
     this.armIdle(text);
   }
@@ -371,7 +380,7 @@ export class Game {
     this.questioned.add(s.id);
     this.emit({ kind: "connected", speaker: s.id });
     const h = this.history(s.id);
-    const line = h.length ? `${s.name.split(" ")[0]} again. What now, detective?` : s.greeting;
+    const line = h.length ? `${callName(s.name)} again. What now, detective?` : s.greeting;
     // A model turn must start with the user, so seed the line the caller "heard" as context.
     const note = "(The detective's call is connected to you.)";
     if (h.length && h[h.length - 1].role === "user") h[h.length - 1].content += ` ${note}`;
@@ -485,6 +494,19 @@ export class Game {
     const said = text.trim();
     if (!said) return;
     this.emit({ kind: "heard", speaker: this.speaker, text: said });
+    // From a suspect's line, the caller can ask for the operator or anyone else by voice,
+    // without knowing to press zero.
+    if (this.speaker !== "operator") {
+      const lower = said.toLowerCase();
+      // Requests only: "did you talk to Hale?" is a question for this suspect, not a transfer.
+      const wantsMove =
+        /\b(put me through|connect me|transfer me|patch me)\b/.test(lower) ||
+        /\b(let me|i want to|i'd like to|i would like to|i need to|can i|could i)\s+(talk|speak)\s+(to|with)\b/.test(lower) ||
+        /^(now |ok,? |okay,? )?(talk|speak) (to|with)\b/.test(lower);
+      if (/\b(operator|switchboard)\b/.test(lower) && (wantsMove || lower.split(/\s+/).length <= 4)) return this.connect("operator");
+      const other = wantsMove ? suspectNamedIn(this.case, said) : undefined;
+      if (other && other.id !== this.speaker) return this.connect(other.id);
+    }
     this.cancelInflight();
     const controller = new AbortController();
     this.inflight = controller;

@@ -1,0 +1,55 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { lighthouseCase } from "../src/case.ts";
+import { Game, callName, type GameEvent, type Outbound } from "../src/game.ts";
+import { twiml } from "../src/server.ts";
+import { ScriptedBrain } from "./helpers.ts";
+
+function setup() {
+  const sent: Outbound[] = [];
+  const events: GameEvent[] = [];
+  const brain = new ScriptedBrain([]);
+  const game = new Game(lighthouseCase, brain, { send: (m) => sent.push(m), onEvent: (e) => events.push(e), hangupDelayMs: () => 5, idleMs: 0, speechMs: () => 0 });
+  return { sent, events, brain, game };
+}
+
+test("from a suspect, asking for the operator or another suspect by voice puts you through", async () => {
+  const { brain, game } = setup();
+  await game.handle({ type: "dtmf", digit: "1" });
+  assert.equal(game.speaker, "margaret");
+  await game.handle({ type: "prompt", voicePrompt: "Put me through to Professor Hale.", last: true } as never);
+  assert.equal(game.speaker, "hale");
+  await game.handle({ type: "prompt", voicePrompt: "Operator, please.", last: true } as never);
+  assert.equal(game.speaker, "operator");
+  assert.equal(brain.calls.length, 0, "navigation never waits on the model");
+});
+
+test("a suspect mentioning someone is not a transfer: only a request to talk moves the call", async () => {
+  const { brain, game } = setup();
+  await game.handle({ type: "dtmf", digit: "1" });
+  await game.handle({ type: "prompt", voicePrompt: "Where was Professor Hale at nine?", last: true } as never);
+  assert.equal(game.speaker, "margaret");
+  await game.handle({ type: "prompt", voicePrompt: "Did you talk to Professor Hale last night?", last: true } as never);
+  assert.equal(game.speaker, "margaret");
+  assert.equal(brain.calls.length, 2);
+  await game.handle({ type: "prompt", voicePrompt: "I'd like to speak with Professor Hale.", last: true } as never);
+  assert.equal(game.speaker, "hale");
+});
+
+test("callbacks use a natural name, and the verdict can't be talked over", async () => {
+  assert.equal(callName("Captain Rosa Vega"), "Captain Vega");
+  assert.equal(callName("Professor Julian Hale"), "Professor Hale");
+  assert.equal(callName("Margaret Finch"), "Margaret");
+  const { sent, game } = setup();
+  await game.handle({ type: "dtmf", digit: "#" });
+  await game.handle({ type: "dtmf", digit: "4" });
+  const verdict = sent.filter((m) => m.type === "text").at(-1) as { interruptible?: boolean; token: string };
+  assert.match(verdict.token, /You got it/);
+  assert.equal(verdict.interruptible, false);
+});
+
+test("TwiML gives speech recognition the suspects' names as hints", () => {
+  const xml = twiml(lighthouseCase, "wss://x/relay");
+  assert.match(xml, /hints="[^"]*Hale[^"]*"/);
+  assert.match(xml, /hints="[^"]*Okafor[^"]*"/);
+});

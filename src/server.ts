@@ -19,7 +19,9 @@ export function twiml(c: Case, wsUrl: string, actionUrl?: string): string {
     `<Response><Connect${actionUrl ? ` action="${escapeXml(actionUrl)}"` : ""}>` +
     `<ConversationRelay url="${escapeXml(wsUrl)}" welcomeGreeting="${escapeXml(welcome(c))}" ` +
     `ttsProvider="${v.provider}" voice="${v.voice}" language="${v.language}" ` +
-    `dtmfDetection="true" interruptible="any" welcomeGreetingInterruptible="any">` +
+    `dtmfDetection="true" interruptible="any" welcomeGreetingInterruptible="any" ` +
+    // Speech recognition hints: the suspects' names, so "Hale" is not heard as "hail".
+    `hints="${escapeXml(c.suspects.flatMap((s) => s.name.split(/\s+/)).filter((w) => w.length > 2).join(","))}">` +
     `<Parameter name="caseId" value="${escapeXml(c.id)}" />` +
     `</ConversationRelay></Connect></Response>`
   );

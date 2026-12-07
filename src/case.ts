@@ -56,7 +56,7 @@ export function welcome(c: Case): string {
   const roster = [...c.briefing.matchAll(/Press (\d) for ([^.]+)/g)].map(([, digit, who]) => `${digit} for ${who}`);
   const keys = roster.length ? `, or press ${roster.join(", ")}` : "";
   return `Dial-a-Mystery. You're the detective. ${c.title}. ${story} ` +
-    `Just tell me who you want to talk to${keys}. Star reads your notebook, and pound names the killer.`;
+    `Just tell me who you want to talk to${keys}. Zero for me, star for your notebook, pound to accuse.`;
 }
 
 const g = (voice: string, language = "en-US"): Voice => ({ provider: "Google", voice, language });
