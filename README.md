@@ -69,6 +69,7 @@ Anyone who knows the number can call it, and every call uses your Anthropic and 
 
 - Set `TWILIO_AUTH_TOKEN` (Twilio Console, Account info). Then `/twiml` and `/ended` only answer requests Twilio signed, and the relay socket only opens for the short-lived token in our own TwiML or a Twilio-signed handshake. Strangers get 403 or 401 and never reach Claude.
 - `MAX_CALLS` (default 3) caps calls at once; extra callers hear a busy message. `MAX_CALL_MINUTES` (default 20) ends long calls politely in the operator's voice.
+- `LEADERBOARD_FILE` (optional, for example `/data/leaders.json` on a mounted volume) keeps **today's best detectives** across restarts. Each call gets a code name (never the caller's number); the verdict tells the caller their place, and the case board lists today's top five (Pacific time).
 - Put a monthly spend limit on the Anthropic key.
 - If Claude is overloaded before a suspect has said a word, the turn is retried once and then tried on a fallback model (`FALLBACK_MODEL`, default `claude-sonnet-5-5`; `none` turns it off). Once words have gone out, the game covers the error in character instead of repeating itself.
 
