@@ -34,8 +34,11 @@ test("a suspect mentioning someone is not a transfer: only a request to talk mov
   assert.equal(game.speaker, "margaret");
   await game.handle({ type: "prompt", voicePrompt: "Did you talk to Professor Hale last night?", last: true } as never);
   assert.equal(game.speaker, "margaret");
-  assert.equal(brain.calls.length, 2);
-  await game.handle({ type: "prompt", voicePrompt: "I'd like to speak with Professor Hale.", last: true } as never);
+  await game.handle({ type: "prompt", voicePrompt: "Can I talk to you about Professor Hale?", last: true } as never);
+  await game.handle({ type: "prompt", voicePrompt: "Did the operator call?", last: true } as never);
+  assert.equal(game.speaker, "margaret");
+  assert.equal(brain.calls.length, 4);
+  await game.handle({ type: "prompt", voicePrompt: "I’d like to speak with Professor Hale.", last: true } as never);
   assert.equal(game.speaker, "hale");
 });
 

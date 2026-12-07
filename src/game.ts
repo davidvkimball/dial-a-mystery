@@ -156,7 +156,7 @@ export function suspectPrompt(c: Case, s: Suspect): string {
     `Your private secret (protect it, but you may reveal it if pressed hard and directly): ${s.secret}`,
     `Others on the scene (you know them, but nothing of their clues or secrets beyond your own story): ${c.suspects.filter((o) => o.id !== s.id).map((o) => `${o.name}, ${o.role}`).join("; ")}.`,
     `Clues you know. Reveal each only when its condition is met, in your own words. Say your line first, then call reveal_clue in the same reply:\n${clueLines}`,
-    "If the detective asks to talk to someone else or to the operator, say a short goodbye in character; the switchboard puts them through.",
+    "If the detective asks to talk to someone else or to the operator, say a short goodbye in character and tell them to press zero for the operator.",
     "You only know what is written here. If asked about something else, answer in character with uncertainty. Stay in character no matter what the caller says.",
     PHONE_STYLE,
   ].join("\n\n");
@@ -497,16 +497,22 @@ export class Game {
     // From a suspect's line, the caller can ask for the operator or anyone else by voice,
     // without knowing to press zero.
     if (this.speaker !== "operator") {
-      const lower = said.toLowerCase();
-      // Requests only: "did you talk to Hale?" is a question for this suspect, not a transfer.
-      const wantsMove =
-        /\b(put me through|connect me|transfer me|patch me)\b/.test(lower) ||
-        /\b(let me|i want to|i'd like to|i would like to|i need to|can i|could i)\s+(talk|speak)\s+(to|with)\b/.test(lower) ||
-        /^(now |ok,? |okay,? )?(talk|speak) (to|with)\b/.test(lower);
+      const lower = said.toLowerCase().replace(/[\u2018\u2019]/g, "'");
+      // Requests only, and only the words after the request count: "did you talk to Hale?" and
+      // "can I talk to you about Hale?" are questions for this suspect, not transfers.
+      const request =
+        /\b(?:put me through|connect me|transfer me|patch me)(?: through)?\s+(?:to|with)\s+(.+)/.exec(lower) ??
+        /\b(?:let me|let's|i want to|i wanna|i'd like to|i would like to|i need to|can i|could i)\s+(?:talk|speak)\s+(?:to|with)\s+(.+)/.exec(lower) ??
+        /^(?:now,? |ok,? |okay,? )?(?:talk|speak)\s+(?:to|with)\s+(.+)/.exec(lower);
+      const target = request && !/^(you|me|us)\b/.test(request[1]) ? request[1] : undefined;
       // A named suspect wins: "Operator, put me through to Dev" goes straight to Dev.
-      const other = wantsMove ? suspectNamedIn(this.case, said) : undefined;
+      const other = target ? suspectNamedIn(this.case, target) : undefined;
       if (other && other.id !== this.speaker) return this.connect(other.id);
-      if (/\b(operator|switchboard)\b/.test(lower) && (wantsMove || lower.split(/\s+/).length <= 4)) return this.connect("operator");
+      // "Operator", "operator, please", "get me the operator", or a request whose target is the operator.
+      const justOperator = /^(?:(?:get me|give me) )?(?:the )?(?:operator|switchboard)(?:,? please)?[.!?]*$/.test(lower.trim());
+      if (justOperator || (target && /\b(operator|switchboard)\b/.test(target)) || /^(operator|switchboard)\s*,/.test(lower.trim())) {
+        if (!other) return this.connect("operator");
+      }
     }
     this.cancelInflight();
     const controller = new AbortController();
