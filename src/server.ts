@@ -5,6 +5,7 @@ import { welcome, type Case } from "./case.ts";
 import { findCase } from "./cases.ts";
 import { Game, type GameEvent, type Inbound } from "./game.ts";
 import type { Brain } from "./brain.ts";
+import { Leaders, codeName } from "./leaders.ts";
 import { busyTwiml, checkRelayToken, issueRelayToken, validTwilioRequest } from "./guard.ts";
 
 function escapeXml(s: string): string {
@@ -41,6 +42,8 @@ export interface ServerOptions {
   maxCalls?: number;
   /** Longest call in ms (MAX_CALL_MINUTES, default 20 minutes). Then the operator says goodbye. */
   maxCallMs?: number;
+  /** Today's best detectives. Defaults to an in-memory board (LEADERBOARD_FILE keeps it across restarts). */
+  leaders?: Leaders;
 }
 
 async function readForm(req: IncomingMessage): Promise<Record<string, string>> {
@@ -91,6 +94,7 @@ class Board {
 export function startServer(opts: ServerOptions, port = Number(process.env.PORT ?? 8080)) {
   const defaultCase = opts.case ?? findCase(process.env.CASE);
   const board = new Board();
+  const leaders = opts.leaders ?? new Leaders();
   const authToken = opts.twilioAuthToken;
   const maxCalls = opts.maxCalls ?? 3;
   const maxCallMs = opts.maxCallMs ?? 20 * 60_000;
@@ -157,6 +161,11 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
       return;
     }
     if (url.pathname === "/events") return board.add(res);
+    if (url.pathname === "/leaders.json") {
+      res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+      res.end(JSON.stringify(leaders.top(5).map(({ name, caseTitle, points, rank, solved }) => ({ name, caseTitle, points, rank, solved }))));
+      return;
+    }
     if (url.pathname === "/case.json") {
       const theCase = findCase(url.searchParams.get("case"), defaultCase);
       res.writeHead(200, { "content-type": "application/json" });
@@ -243,6 +252,9 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
           if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
         },
         onEvent: (e) => board.push(callId, theCase.id, e),
+        codeName: codeName(callId),
+        placeOnBoard: (score) =>
+          leaders.add({ name: codeName(callId), caseId: theCase.id, caseTitle: theCase.title, points: score.points, rank: score.rank, solved: score.solved }),
       });
       return g;
     };
@@ -290,6 +302,7 @@ if (import.meta.main) {
     twilioAuthToken: process.env.TWILIO_AUTH_TOKEN || undefined,
     maxCalls: Number(process.env.MAX_CALLS) || undefined,
     maxCallMs: minutes > 0 ? minutes * 60_000 : undefined,
+    leaders: new Leaders(process.env.LEADERBOARD_FILE || undefined),
   });
   console.log(`Dial-a-Mystery listening on :${port}. Point your Twilio number's voice webhook at https://<host>/twiml`);
   if (!process.env.TWILIO_AUTH_TOKEN) console.log("TWILIO_AUTH_TOKEN is not set: requests are not checked. Set it before sharing the number publicly.");

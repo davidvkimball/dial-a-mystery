@@ -46,6 +46,13 @@
   #score span { font-size: 13px; color: var(--dim); text-transform: lowercase; }
   @media (max-width: 800px) { main { grid-template-columns: 1fr; } h1 { font-size: 40px; } }
   @media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
+  #leaders { list-style: none; padding: 0; margin: 0 0 28px; counter-reset: place; }
+  #leaders li { display: grid; grid-template-columns: 28px 1fr auto; gap: 2px 10px; padding: 8px 0; border-bottom: 1px solid #222; counter-increment: place; }
+  #leaders li::before { content: counter(place); grid-row: span 2; font-size: 26px; font-weight: 200; color: var(--accent); }
+  #leaders .pts { font-size: 20px; font-weight: 300; text-align: right; }
+  #leaders .meta { grid-column: 2 / -1; font-size: 13px; color: var(--dim); }
+  #leaders .empty { display: block; color: var(--dim); font-size: 15px; }
+  #leaders .empty::before { content: none; }
   .latency { font-size: 13px; opacity: 0.75; margin: 8px 0 0; }
 </style>
 </head>
@@ -71,6 +78,8 @@
     <ul id="notebook"></ul>
   </section>
   <section>
+    <h2>today's best detectives</h2>
+    <ol id="leaders" aria-live="polite"><li class="empty">No cases closed yet today. Call in and be first.</li></ol>
     <h2>the line</h2>
     <ul id="log" aria-live="polite"></ul>
   </section>
@@ -139,6 +148,24 @@
     document.getElementById("score").classList.remove("show");
   }
 
+  // Today's board: loaded now and refreshed when a call reaches its verdict.
+  async function loadLeaders() {
+    try {
+      const rows = await (await fetch("/leaders.json", { cache: "no-store" })).json();
+      const list = document.getElementById("leaders");
+      if (!rows.length) return;
+      list.replaceChildren(...rows.map((r) => {
+        const li = document.createElement("li");
+        const name = document.createElement("span"); name.textContent = r.name;
+        const pts = document.createElement("span"); pts.className = "pts"; pts.textContent = `${r.points} pts`;
+        const meta = document.createElement("span"); meta.className = "meta";
+        meta.textContent = `${r.rank} · ${r.caseTitle}${r.solved ? "" : " · unsolved"}`;
+        li.append(name, pts, meta);
+        return li;
+      }));
+    } catch { /* board still works without it */ }
+  }
+  void loadLeaders();
   await loadCase(new URLSearchParams(location.search).get("case"));
   // Handle events one at a time, so a case switch finishes loading before the next event lands.
   let queue = Promise.resolve();
@@ -197,6 +224,7 @@
         }),
       );
       box.classList.add("show");
+      void loadLeaders();
     } else if (e.kind === "accused") {
       const v = document.getElementById("verdict");
       v.textContent = e.correct ? `case closed: ${names[e.speaker]}` : `wrong: ${names[e.speaker]} is innocent`;

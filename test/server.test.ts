@@ -22,6 +22,8 @@ test("TwiML points ConversationRelay at the relay socket, and the socket speaks 
 
     const board = await (await fetch(`http://127.0.0.1:${port}/`)).text();
     assert.match(board, /case board/);
+    assert.match(board, /today's best detectives/);
+    assert.deepEqual(await (await fetch(`http://127.0.0.1:${port}/leaders.json`)).json(), []);
 
     const ws = new WebSocket(`ws://127.0.0.1:${port}/relay`);
     await new Promise((r) => ws.once("open", r));
