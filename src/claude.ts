@@ -10,8 +10,11 @@ export const DEFAULT_FALLBACK_MODEL = "claude-sonnet-5-5";
 
 /** Errors worth one more try: overload, rate limit, server errors, dropped connections. Never a caller hang-up. */
 export function retryable(err: unknown): boolean {
-  const e = err as { name?: string; status?: number } | null;
+  const e = err as { name?: string; status?: number; type?: string; error?: { type?: string; error?: { type?: string } } } | null;
   if (!e || e.name === "AbortError" || e.name === "APIUserAbortError") return false;
+  // Overload can also arrive as an error event inside a 200 stream, with no status.
+  const kind = e.type ?? e.error?.error?.type ?? e.error?.type;
+  if (kind === "overloaded_error" || kind === "api_error" || kind === "rate_limit_error") return true;
   if (typeof e.status !== "number") return e.name === "APIConnectionError" || e.name === "APIConnectionTimeoutError";
   return [408, 409, 429, 500, 502, 503, 504, 529].includes(e.status);
 }

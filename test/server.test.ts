@@ -48,21 +48,33 @@ test("a board opened mid-call catches up on the call so far", async () => {
   await new Promise((r) => http.once("listening", r));
   const port = (http.address() as { port: number }).port;
   const ws = new WebSocket(`ws://127.0.0.1:${port}/relay`);
+  const ws2 = new WebSocket(`ws://127.0.0.1:${port}/relay`);
+  const ws2Open = new Promise((r) => ws2.once("open", r));
   try {
     await new Promise((r) => ws.once("open", r));
     ws.send(JSON.stringify({ type: "setup", callSid: "CA42" }));
+    ws.send(JSON.stringify({ type: "dtmf", digit: "2" }));
+    await new Promise((r) => setTimeout(r, 20));
+    // A second caller in between must not push the first call out of the replay.
+    await ws2Open;
+    ws2.send(JSON.stringify({ type: "setup", callSid: "CA43" }));
+    ws2.send(JSON.stringify({ type: "dtmf", digit: "3" }));
+    await new Promise((r) => setTimeout(r, 20));
     ws.send(JSON.stringify({ type: "dtmf", digit: "1" }));
     await new Promise((r) => setTimeout(r, 50));
     const ctrl = new AbortController();
     const res = await fetch(`http://127.0.0.1:${port}/events`, { signal: ctrl.signal });
     const reader = res.body!.getReader();
     let text = "";
-    while (!text.includes("Margaret")) text += new TextDecoder().decode((await reader.read()).value);
+    while (!(text.includes('"callId":"CA43"') && /"callId":"CA42"[^\n]*"speaker":"margaret"/.test(text))) text += new TextDecoder().decode((await reader.read()).value);
     ctrl.abort();
     await reader.cancel().catch(() => {});
     assert.match(text, /"callId":"CA42","caseId":"gull-point","kind":"connected","speaker":"margaret"/);
+    // CA42's first suspect, called before CA43 rang, is still in the replay.
+    assert.ok(text.indexOf('"callId":"CA42"') < text.indexOf('"callId":"CA43"'));
   } finally {
     ws.close();
+    ws2.close();
     wss.close();
     http.closeAllConnections();
     http.close();

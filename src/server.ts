@@ -56,23 +56,35 @@ async function readForm(req: IncomingMessage): Promise<Record<string, string>> {
  */
 class Board {
   private clients = new Set<ServerResponse>();
-  private recent: string[] = [];
-  private recentCall = "";
+  // Events per call, so a board opened mid-call (or reconnecting) replays whole calls,
+  // even when several calls run at once. Ended calls are dropped after a while; the
+  // most recent one stays so a fresh board still shows the last game.
+  private calls = new Map<string, { events: string[]; endedAt: number | null }>();
   add(res: ServerResponse) {
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
     res.write(": connected\n\n");
-    for (const data of this.recent) res.write(data);
+    for (const call of this.calls.values()) for (const data of call.events) res.write(data);
     this.clients.add(res);
     res.on("close", () => this.clients.delete(res));
   }
   push(callId: string, caseId: string, e: GameEvent) {
     const data = `data: ${JSON.stringify({ callId, caseId, ...e })}\n\n`;
-    if (callId !== this.recentCall) {
-      this.recentCall = callId;
-      this.recent = [];
+    let call = this.calls.get(callId);
+    if (!call) {
+      call = { events: [], endedAt: null };
+      this.calls.set(callId, call);
     }
-    if (this.recent.length < 500) this.recent.push(data);
+    if (call.events.length < 500) call.events.push(data);
+    if (e.kind === "hungup") call.endedAt = Date.now();
+    this.prune();
     for (const c of this.clients) c.write(data);
+  }
+  private prune() {
+    const ended = [...this.calls].filter(([, c]) => c.endedAt !== null);
+    const newest = ended.reduce<string | null>((best, [id, c]) => (best === null || c.endedAt! > this.calls.get(best)!.endedAt! ? id : best), null);
+    for (const [id, c] of ended) if (id !== newest && Date.now() - c.endedAt! > 60_000) this.calls.delete(id);
+    // Never keep more than 10 calls, whatever their state.
+    while (this.calls.size > 10) this.calls.delete(this.calls.keys().next().value!);
   }
 }
 

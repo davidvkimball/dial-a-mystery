@@ -143,6 +143,10 @@
   // Handle events one at a time, so a case switch finishes loading before the next event lands.
   let queue = Promise.resolve();
   const es = new EventSource("/events");
+  // Each (re)connection replays the server's stored calls from the start: rebuild from them.
+  es.onopen = () => {
+    queue = queue.then(() => { currentCall = null; currentDone = true; });
+  };
   es.onmessage = (m) => {
     queue = queue.then(() => handle(JSON.parse(m.data))).catch((err) => console.error(err));
   };
