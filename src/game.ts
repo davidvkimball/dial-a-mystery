@@ -76,10 +76,8 @@ export interface GameOptions {
   speechMs?: (spokenText: string) => number;
   /** Clock, injectable for tests. */
   now?: () => number;
-  /** This caller's code name on the daily board, e.g. "Detective Velvet Finch". */
-  codeName?: string;
-  /** Records the finished case on today's board and returns its place (1 = best). */
-  placeOnBoard?: (score: Score) => number;
+  /** Records a solved case on today's board; returns the caller's code name and place (1 = best). */
+  placeOnBoard?: (score: Score) => { name: string; place: number } | undefined;
 }
 
 /** About 2.6 spoken words per second for these voices. */
@@ -456,11 +454,12 @@ export class Game {
     const score = this.score(correct);
     let tally = `You found ${score.clues} of ${score.totalClues} clues and questioned ${score.questioned} of ${score.totalSuspects} suspects. That is ${score.points} points. Rank: ${score.rank}.`;
     // The daily board gives a reason to call back.
-    const place = this.opts.placeOnBoard?.(score);
-    if (place && this.opts.codeName) {
-      tally += place === 1
-        ? ` You go on today's board as ${this.opts.codeName}, in first place.`
-        : ` You go on today's board as ${this.opts.codeName}, number ${place} today.`;
+    // Only solved cases go on the board, so a quick wrong guess can't push real detectives down.
+    const spot = correct ? this.opts.placeOnBoard?.(score) : undefined;
+    if (spot && spot.place > 0) {
+      tally += spot.place === 1
+        ? ` You go on today's board as ${spot.name}, in first place.`
+        : ` You go on today's board as ${spot.name}, number ${spot.place} today.`;
     }
     const verdict = correct
       ? `You got it. ${this.case.solution} ${tally} Fine work, detective.`

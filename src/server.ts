@@ -252,9 +252,12 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
           if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
         },
         onEvent: (e) => board.push(callId, theCase.id, e),
-        codeName: codeName(callId),
-        placeOnBoard: (score) =>
-          leaders.add({ name: codeName(callId), caseId: theCase.id, caseTitle: theCase.title, points: score.points, rank: score.rank, solved: score.solved }),
+        // The name comes from the call's id at verdict time (the CallSid once setup has arrived).
+        placeOnBoard: (score) => {
+          const name = codeName(callId);
+          const place = leaders.add({ name, caseId: theCase.id, caseTitle: theCase.title, points: score.points, rank: score.rank, solved: score.solved });
+          return { name, place };
+        },
       });
       return g;
     };

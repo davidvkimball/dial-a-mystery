@@ -153,7 +153,13 @@
     try {
       const rows = await (await fetch("/leaders.json", { cache: "no-store" })).json();
       const list = document.getElementById("leaders");
-      if (!rows.length) return;
+      if (!rows.length) {
+        const li = document.createElement("li");
+        li.className = "empty";
+        li.textContent = "No cases closed yet today. Call in and be first.";
+        list.replaceChildren(li);
+        return;
+      }
       list.replaceChildren(...rows.map((r) => {
         const li = document.createElement("li");
         const name = document.createElement("span"); name.textContent = r.name;

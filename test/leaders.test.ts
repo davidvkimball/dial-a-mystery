@@ -45,11 +45,27 @@ test("the verdict tells the caller their code name and place on today's board", 
     hangupDelayMs: () => 5,
     idleMs: 0,
     speechMs: () => 0,
-    codeName: "Detective Velvet Finch",
-    placeOnBoard: () => 2,
+    placeOnBoard: () => ({ name: "Detective Velvet Finch", place: 2 }),
   });
   await g.handle({ type: "dtmf", digit: "#" });
   await g.handle({ type: "dtmf", digit: "4" });
   const said = sent.filter((m) => m.type === "text").map((m) => (m as { token: string }).token).join("");
   assert.match(said, /You go on today's board as Detective Velvet Finch, number 2 today\./);
+});
+
+test("a wrong accusation is not put on the board", async () => {
+  const sent: Outbound[] = [];
+  let recorded = 0;
+  const g = new Game(lighthouseCase, new ScriptedBrain([]), {
+    send: (m) => sent.push(m),
+    hangupDelayMs: () => 5,
+    idleMs: 0,
+    speechMs: () => 0,
+    placeOnBoard: () => { recorded += 1; return { name: "Detective Ace Rook", place: 1 }; },
+  });
+  await g.handle({ type: "dtmf", digit: "#" });
+  await g.handle({ type: "dtmf", digit: "1" });
+  const said = sent.filter((m) => m.type === "text").map((m) => (m as { token: string }).token).join("");
+  assert.equal(recorded, 0);
+  assert.doesNotMatch(said, /today's board/);
 });

@@ -1,6 +1,6 @@
 // Today's best detectives: every finished case lands on a small daily leaderboard, so there is
 // a reason to call back. Callers are never shown by number: each call gets a code name.
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 export interface Entry {
   name: string;
@@ -39,11 +39,13 @@ export class Leaders {
     this.timeZone = timeZone;
     this.now = now;
     if (file) {
-      try {
-        const saved = JSON.parse(readFileSync(file, "utf8"));
-        if (Array.isArray(saved)) this.entries = saved;
-      } catch {
-        /* no board yet */
+      if (existsSync(file)) {
+        try {
+          const saved = JSON.parse(readFileSync(file, "utf8"));
+          if (Array.isArray(saved)) this.entries = saved;
+        } catch (err) {
+          console.error(`leaderboard file ${file} could not be read, starting empty:`, (err as Error).message);
+        }
       }
     }
   }
@@ -57,17 +59,19 @@ export class Leaders {
     this.entries.push(entry);
     if (this.file) {
       try {
-        writeFileSync(this.file, JSON.stringify(this.entries));
+        // Write then rename, so a crash mid-write never leaves a broken file.
+        writeFileSync(`${this.file}.tmp`, JSON.stringify(this.entries));
+        renameSync(`${this.file}.tmp`, this.file);
       } catch (err) {
         console.error("could not save the leaderboard:", (err as Error).message);
       }
     }
-    return this.today().indexOf(entry) + 1;
+    return this.today(at).indexOf(entry) + 1;
   }
 
   /** Today's games, best first: points, then the earlier call wins a tie. */
-  today(): Entry[] {
-    const day = dayOf(this.now(), this.timeZone);
+  today(at = this.now()): Entry[] {
+    const day = dayOf(at, this.timeZone);
     return this.entries.filter((x) => x.day === day).sort((a, b) => b.points - a.points || a.at - b.at);
   }
 
