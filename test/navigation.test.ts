@@ -59,3 +59,13 @@ test("TwiML gives speech recognition the suspects' names as hints", () => {
   assert.match(xml, /hints="[^"]*Hale[^"]*"/);
   assert.match(xml, /hints="[^"]*Okafor[^"]*"/);
 });
+
+test("while accusing, a sentence that sounds like a transfer is still the accusation", async () => {
+  const { sent, game } = setup();
+  await game.handle({ type: "dtmf", digit: "1" });
+  await game.handle({ type: "dtmf", digit: "#" });
+  assert.ok(game.accusing);
+  await game.handle({ type: "prompt", voicePrompt: "Put me through to Professor Hale.", last: true } as never);
+  assert.ok(game.ended, "the spoken name settles the case");
+  assert.match((sent.at(-1) as { token: string }).token, /You got it|innocent/);
+});
