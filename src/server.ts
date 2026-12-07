@@ -93,7 +93,7 @@ class Board {
   }
 }
 
-export function startServer(opts: ServerOptions, port = Number(process.env.PORT ?? 8080)) {
+export function startServer(opts: ServerOptions, port = Number(process.env.PORT || 8080)) {
   const defaultCase = opts.case ?? findCase(process.env.CASE);
   const board = new Board();
   const leaders = opts.leaders ?? new Leaders();
