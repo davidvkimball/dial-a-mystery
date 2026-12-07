@@ -36,6 +36,10 @@ export function checkRelayToken(secret: string, token: string | null | undefined
   return Number(parts[0]) >= now;
 }
 
-export const busyTwiml =
-  `<?xml version="1.0" encoding="UTF-8"?>` +
-  `<Response><Say>Every detective line is busy right now. Please call back in a few minutes.</Say><Hangup/></Response>`;
+/** What a caller hears when every line is taken: in the operator's own voice, so it sounds like part of the game. */
+export function busyTwiml(voice?: { provider: string; voice: string }, maxMinutes = 20): string {
+  const attr = voice ? ` voice="${voice.provider}.${voice.voice}"` : "";
+  return `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<Response><Say${attr}>You've reached Dial-a-Mystery. Every detective line is busy right now. ` +
+    `A case takes at most ${maxMinutes} minutes, so please call back in a few minutes. Goodbye, detective.</Say><Hangup/></Response>`;
+}

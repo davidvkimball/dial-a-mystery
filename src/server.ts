@@ -115,7 +115,7 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
       }
       res.writeHead(200, { "content-type": "text/xml" });
       if (busy()) {
-        res.end(busyTwiml);
+        res.end(busyTwiml(findCase(url.searchParams.get("case"), defaultCase).operatorVoice, Math.round(maxCallMs / 60_000)));
         return;
       }
       let relay = `wss://${host}/relay`;

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ClaudeBrain, type StreamingClient } from "../src/claude.ts";
 
-type Reply = { text: string; tool?: { name: string; input: object } };
+type Reply = { text: string; tool?: { name: string; input: object }; fail?: { status?: number; name?: string; afterText?: boolean } };
 
 /** A stand-in for the Anthropic client that replays canned streamed replies. */
 function fakeClient(replies: Reply[]) {
@@ -19,6 +19,10 @@ function fakeClient(replies: Reply[]) {
             return this;
           },
           async finalMessage() {
+            if (r.fail) {
+              if (r.fail.afterText) for (const l of listeners.text) l(r.text);
+              throw Object.assign(new Error("fake failure"), { status: r.fail.status, name: r.fail.name ?? "APIError" });
+            }
             if (r.text) for (const l of listeners.text) l(r.text);
             const content: any[] = [];
             if (r.text) content.push({ type: "text", text: r.text, citations: null });
@@ -74,4 +78,30 @@ test("text plus a tool call, or a silent operator transfer, needs no follow-up",
   const r = await new ClaudeBrain({ client: transfer.client, model: "test" }).respond({ ...base, onToken: () => {} });
   assert.equal(transfer.calls.length, 1);
   assert.equal(r.toolCalls[0].name, "connect_call");
+});
+
+const withTokens = () => ({ ...base, needsSpeech: true, onToken: (_t: string) => {}, onToolCall: () => {} });
+
+test("an overloaded model is retried once, then the fallback model answers", async () => {
+  const { client, calls } = fakeClient([
+    { text: "", fail: { status: 529 } },
+    { text: "", fail: { status: 503 } },
+    { text: "Ask the captain." },
+  ]);
+  const brain = new ClaudeBrain({ client, model: "main", fallbackModel: "backup", retryDelayMs: 0 });
+  const r = await brain.respond(withTokens() as any);
+  assert.equal(r.text, "Ask the captain.");
+  assert.deepEqual(calls.map((c) => c.model), ["main", "main", "backup"]);
+});
+
+test("no retry once words have reached the caller, or for errors that won't get better", async () => {
+  const spoke = fakeClient([{ text: "Well, I", fail: { status: 529, afterText: true } }, { text: "again" }]);
+  await assert.rejects(new ClaudeBrain({ client: spoke.client, model: "m", fallbackModel: "f", retryDelayMs: 0 }).respond(withTokens() as any));
+  assert.equal(spoke.calls.length, 1);
+  const bad = fakeClient([{ text: "", fail: { status: 400 } }, { text: "x" }]);
+  await assert.rejects(new ClaudeBrain({ client: bad.client, model: "m", fallbackModel: "f", retryDelayMs: 0 }).respond(withTokens() as any));
+  assert.equal(bad.calls.length, 1);
+  const off = fakeClient([{ text: "", fail: { status: 529 } }, { text: "", fail: { status: 529 } }, { text: "x" }]);
+  await assert.rejects(new ClaudeBrain({ client: off.client, model: "m", fallbackModel: null, retryDelayMs: 0 }).respond(withTokens() as any));
+  assert.equal(off.calls.length, 2);
 });

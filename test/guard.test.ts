@@ -91,6 +91,7 @@ test("call cap: extra callers hear busy, and the line frees up after hang-up", a
     await new Promise((r) => setTimeout(r, 30));
     const busy = await (await signedPost(s.port, "/twiml", { CallSid: "CA2" })).text();
     assert.match(busy, /busy/);
+    assert.match(busy, /<Say voice="Google\.[^"]+">You've reached Dial-a-Mystery/);
     assert.doesNotMatch(busy, /ConversationRelay/);
     // A second socket is refused too, even with a valid token.
     const extra = new WebSocket(`ws://127.0.0.1:${s.port}${relay}`);

@@ -4,6 +4,17 @@ import type { Brain, BrainRequest, BrainResult, ToolCall } from "./brain.ts";
 // Haiku keeps the gap between the caller finishing a sentence and the
 // suspect starting to talk short. Override with CLAUDE_MODEL.
 export const DEFAULT_MODEL = "claude-haiku-5-5";
+// Tried once if the main model is overloaded or erroring before it says a word.
+// Override with FALLBACK_MODEL; set it to "none" to turn the fallback off.
+export const DEFAULT_FALLBACK_MODEL = "claude-sonnet-5-5";
+
+/** Errors worth one more try: overload, rate limit, server errors, dropped connections. Never a caller hang-up. */
+export function retryable(err: unknown): boolean {
+  const e = err as { name?: string; status?: number } | null;
+  if (!e || e.name === "AbortError" || e.name === "APIUserAbortError") return false;
+  if (typeof e.status !== "number") return e.name === "APIConnectionError" || e.name === "APIConnectionTimeoutError";
+  return [408, 409, 429, 500, 502, 503, 504, 529].includes(e.status);
+}
 
 type MessageParam = Anthropic.MessageParam;
 
@@ -24,10 +35,15 @@ export interface StreamingClient {
 export class ClaudeBrain implements Brain {
   private client: StreamingClient;
   private model: string;
+  private fallback: string | null;
+  private retryDelayMs: number;
 
-  constructor(opts: { apiKey?: string; model?: string; client?: StreamingClient } = {}) {
-    this.client = opts.client ?? new Anthropic({ apiKey: opts.apiKey ?? process.env.ANTHROPIC_API_KEY });
+  constructor(opts: { apiKey?: string; model?: string; fallbackModel?: string | null; client?: StreamingClient; retryDelayMs?: number } = {}) {
+    this.client = opts.client ?? new Anthropic({ apiKey: opts.apiKey ?? process.env.ANTHROPIC_API_KEY, maxRetries: 0 });
     this.model = opts.model ?? process.env.CLAUDE_MODEL ?? DEFAULT_MODEL;
+    const fb = opts.fallbackModel !== undefined ? opts.fallbackModel : (process.env.FALLBACK_MODEL ?? DEFAULT_FALLBACK_MODEL);
+    this.fallback = fb && fb !== "none" && fb !== this.model ? fb : null;
+    this.retryDelayMs = opts.retryDelayMs ?? 300;
   }
 
   async respond(req: BrainRequest): Promise<BrainResult> {
@@ -38,18 +54,33 @@ export class ClaudeBrain implements Brain {
     // At most one follow-up: if the model only called a tool, hand back the
     // tool results and let it say its line.
     for (let round = 0; round < 2; round++) {
-      const stream = this.client.messages.stream(
-        { model: this.model, max_tokens: 400, system: req.system, messages, tools: req.tools },
-        { signal: req.signal },
-      );
-      stream.on("text", (delta: string) => {
-        text += delta;
-        req.onToken(delta);
-      });
-      stream.on("contentBlock", (block: Anthropic.ContentBlock) => {
-        if (block.type === "tool_use") req.onToolCall?.({ name: block.name, input: (block.input ?? {}) as Record<string, unknown> });
-      });
-      const final = await stream.finalMessage();
+      // A failure before the caller has heard anything this turn gets one retry on the
+      // same model, then one try on the fallback model. Once words have gone out, a
+      // retry would repeat them, so the error goes up and the game covers it.
+      const attempts = [this.model, this.model, ...(this.fallback ? [this.fallback] : [])];
+      let final: Pick<Anthropic.Message, "content" | "stop_reason"> | null = null;
+      for (let a = 0; a < attempts.length && !final; a++) {
+        let spoke = false;
+        try {
+          const stream = this.client.messages.stream(
+            { model: attempts[a], max_tokens: 400, system: req.system, messages, tools: req.tools },
+            { signal: req.signal },
+          );
+          stream.on("text", (delta: string) => {
+            spoke = true;
+            text += delta;
+            req.onToken(delta);
+          });
+          stream.on("contentBlock", (block: Anthropic.ContentBlock) => {
+            if (block.type === "tool_use") req.onToolCall?.({ name: block.name, input: (block.input ?? {}) as Record<string, unknown> });
+          });
+          final = await stream.finalMessage();
+        } catch (err) {
+          if (spoke || text || a === attempts.length - 1 || !retryable(err) || req.signal?.aborted) throw err;
+          if (a === 0) await new Promise((r) => setTimeout(r, this.retryDelayMs));
+        }
+      }
+      if (!final) throw new Error("no reply from Claude");
 
       const results: Anthropic.ToolResultBlockParam[] = [];
       for (const block of final.content) {

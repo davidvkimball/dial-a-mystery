@@ -69,10 +69,19 @@ Anyone who knows the number can call it, and every call uses your Anthropic and 
 - Set `TWILIO_AUTH_TOKEN` (Twilio Console, Account info). Then `/twiml` and `/ended` only answer requests Twilio signed, and the relay socket only opens for the short-lived token in our own TwiML or a Twilio-signed handshake. Strangers get 403 or 401 and never reach Claude.
 - `MAX_CALLS` (default 3) caps calls at once; extra callers hear a busy message. `MAX_CALL_MINUTES` (default 20) ends long calls politely in the operator's voice.
 - Put a monthly spend limit on the Anthropic key.
+- If Claude is overloaded before a suspect has said a word, the turn is retried once and then tried on a fallback model (`FALLBACK_MODEL`, default `claude-sonnet-5-5`; `none` turns it off). Once words have gone out, the game covers the error in character instead of repeating itself.
 
 If calls fail right after you set `TWILIO_AUTH_TOKEN`, check the server log for `relay refused` and make sure `PUBLIC_HOST` is exactly the hostname in your Twilio webhook URL (Twilio signs the exact URL it calls).
 
 To host it for weeks instead of on your laptop, the `Dockerfile` builds a small image: set `ANTHROPIC_API_KEY`, `PUBLIC_HOST`, `TWILIO_AUTH_TOKEN` and the port your host gives you, and point the number's webhook at `https://<PUBLIC_HOST>/twiml`. The host must support WebSockets. Check `https://<PUBLIC_HOST>/health` says ok.
+
+**Keep one instance always running.** Twilio gives a webhook about 15 seconds; a host that scales to zero can miss that on the first call and the caller hears Twilio's "application error". Pick an always-on plan (or a minimum of one instance) and add a free uptime monitor that requests `/health` every 5 minutes.
+
+### For judges
+
+- Call the number on the submission page; the case of the day plays. Talk naturally ("I'd like to speak to the captain") or use the keypad: 1 to 4 for suspects, star for your notebook, zero for the operator, pound to name the killer.
+- Open the case board URL on the submission page while you call to watch suspects, transcript and clues update live.
+- A case takes 5 to 15 minutes; calls end politely after `MAX_CALL_MINUTES`. If every line is busy, the operator says so: call back in a few minutes.
 
 ## Writing your own case
 
