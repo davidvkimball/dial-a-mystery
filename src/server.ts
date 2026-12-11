@@ -195,7 +195,7 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
               body: new URLSearchParams({ RecordingChannels: "dual" }),
             });
             const body = (await r.json()) as { sid?: string; message?: string };
-            console.log(`recording ${CallSid}: ${r.ok ? `started ${body.sid} at ${new Date().toISOString()}` : `failed ${r.status} ${body.message ?? ""}`}`);
+            console.log(`recording ${CallSid}: ${r.ok ? `started ${body.sid} (account ${AccountSid}) at ${new Date().toISOString()}` : `failed ${r.status} ${body.message ?? ""}`}`);
           } catch (err) {
             console.error(`recording ${CallSid}: failed`, err);
           }
