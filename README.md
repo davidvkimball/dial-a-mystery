@@ -73,6 +73,8 @@ The playtest is how to tune a new case: if the AI detective never finds a clue, 
 Anyone who knows the number can call it, and every call uses your Anthropic and Twilio credit. Before you share it:
 
 - Set `TWILIO_AUTH_TOKEN` (Twilio Console, Account info). Then `/twiml` and `/ended` only answer requests Twilio signed, and the relay socket only opens for the short-lived token in our own TwiML or a Twilio-signed handshake. Strangers get 403 or 401 and never reach Claude.
+- `CALL_CODE` (optional, for example a 4 digit number) makes the operator ask for a code before the case starts. Callers type it or say it, in any form ("4821", "four eight two one", "the code is 4821"), and get three tries; then the operator explains where to find it and says goodbye. Give the code only to the people who should play (for a contest, in the judges' testing instructions). Unset means no code.
+- `MAX_CALLS_PER_DAY` (default 100, 0 for no cap) limits how many cases can start in one Pacific day; later callers hear "please call back tomorrow". Only callers who got past the code count.
 - `MAX_CALLS` (default 3) caps calls at once; extra callers hear a busy message. `MAX_CALL_MINUTES` (default 20) ends long calls politely in the operator's voice.
 - `LEADERBOARD_FILE` (optional, for example `/data/leaders.json` on a mounted volume) keeps **today's best detectives** across restarts. Each call gets a code name (never the caller's number); the verdict tells the caller their place, and the case board lists today's top five (Pacific time).
 - Put a monthly spend limit on the Anthropic key.
@@ -86,7 +88,7 @@ To host it for weeks instead of on your laptop, the `Dockerfile` builds a small 
 
 ### For judges
 
-- Call the number on the submission page; the case of the day plays. Talk naturally ("I'd like to speak to the captain") or use the keypad: 1 to 4 for suspects, star for your notebook, zero for the operator, pound to name the killer.
+- Call the number on the submission page. The operator first asks for the 4 digit code from the testing instructions: type it on the keypad or just say it. Then the case of the day plays. Talk naturally ("I'd like to speak to the captain") or use the keypad: 1 to 4 for suspects, star for your notebook, zero for the operator, pound to name the killer.
 - Open the case board URL on the submission page while you call to watch suspects, transcript and clues update live.
 - A case takes 5 to 15 minutes; calls end politely after `MAX_CALL_MINUTES`. If every line is busy, the operator says so: call back in a few minutes.
 

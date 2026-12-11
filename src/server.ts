@@ -7,6 +7,7 @@ import { Game, type GameEvent, type Inbound } from "./game.ts";
 import type { Brain } from "./brain.ts";
 import { Leaders, codeName } from "./leaders.ts";
 import { busyTwiml, checkRelayToken, issueRelayToken, validTwilioRequest } from "./guard.ts";
+import { DailyCap, MAX_CODE_TRIES, askCodeTwiml, closedTodayTwiml, codeHeard, wrongCodeTwiml } from "./gate.ts";
 
 function escapeXml(s: string): string {
   return s.replace(/[<>&"']/g, (ch) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[ch]!);
@@ -59,6 +60,10 @@ export interface ServerOptions {
   maxCalls?: number;
   /** Longest call in ms (MAX_CALL_MINUTES, default 20 minutes). Then the operator says goodbye. */
   maxCallMs?: number;
+  /** Judges' code (CALL_CODE): callers type or say it before the case starts. Unset means no code. */
+  callCode?: string;
+  /** Most cases started per Pacific day (MAX_CALLS_PER_DAY, default 100; 0 means no cap). Later callers hear "call back tomorrow". */
+  maxCallsPerDay?: number;
   /** Today's best detectives. Defaults to an in-memory board (LEADERBOARD_FILE keeps it across restarts). */
   leaders?: Leaders;
 }
@@ -116,6 +121,8 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
   const maxCalls = opts.maxCalls ?? 3;
   const maxCallMs = opts.maxCallMs ?? 20 * 60_000;
   let activeCalls = 0;
+  const callCode = opts.callCode?.replace(/\D/g, "") || undefined;
+  const dailyCap = new DailyCap(opts.maxCallsPerDay ?? 100);
   // Slots handed out by /twiml whose socket has not opened yet (token nonce -> expiry),
   // so callers who ring at the same moment cannot slip past the cap.
   const reserved = new Map<string, number>();
@@ -147,10 +154,29 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
         return;
       }
       res.writeHead(200, { "content-type": "text/xml" });
-      if (busy()) {
-        res.end(busyTwiml(findCase(url.searchParams.get("case"), defaultCase).operatorVoice, Math.round(maxCallMs / 60_000)));
+      const voice = findCase(url.searchParams.get("case"), defaultCase).operatorVoice;
+      if (callCode && !codeHeard(form, callCode)) {
+        // The first visit asks for the code. Each answer posts back here; "tries" counts the misses so far.
+        const answered = url.searchParams.has("tries");
+        const misses = answered ? Number(url.searchParams.get("tries")) + 1 : 0;
+        if (misses >= MAX_CODE_TRIES) {
+          res.end(wrongCodeTwiml(voice));
+          return;
+        }
+        const next = new URLSearchParams(url.searchParams);
+        next.set("tries", String(misses));
+        res.end(askCodeTwiml(voice, `https://${host}/twiml?${next}`, callCode, misses));
         return;
       }
+      if (dailyCap.full()) {
+        res.end(closedTodayTwiml(voice));
+        return;
+      }
+      if (busy()) {
+        res.end(busyTwiml(voice, Math.round(maxCallMs / 60_000)));
+        return;
+      }
+      dailyCap.take();
       let relay = `wss://${host}/relay`;
       if (authToken) {
         const token = issueRelayToken(authToken, RELAY_TOKEN_TTL_MS);
@@ -337,6 +363,8 @@ if (import.meta.main) {
     twilioAuthToken: process.env.TWILIO_AUTH_TOKEN || undefined,
     maxCalls: Number(process.env.MAX_CALLS) || undefined,
     maxCallMs: minutes > 0 ? minutes * 60_000 : undefined,
+    callCode: process.env.CALL_CODE || undefined,
+    maxCallsPerDay: process.env.MAX_CALLS_PER_DAY ? Number(process.env.MAX_CALLS_PER_DAY) : undefined,
     leaders: new Leaders(process.env.LEADERBOARD_FILE || undefined),
   });
   console.log(`Dial-a-Mystery listening on :${port}. Point your Twilio number's voice webhook at https://<host>/twiml`);
