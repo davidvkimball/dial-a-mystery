@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dial-a-Mystery case board</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='22' fill='%23f0a30a'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 72L74 44L106 58Z'/%3E%3Cpath d='M14 72V98L106 84V58'/%3E%3Cpath d='M14 85L106 71'/%3E%3Ccircle cx='66' cy='40' r='9' fill='%23fff'/%3E%3Cpath d='M68 32q3-11 14-15'/%3E%3C/g%3E%3C/svg%3E">
 <style>
   :root {
     --bg: #111; --fg: #f2f2f2; --dim: #8a8a8a; --panel: #1d1d1d; --accent: #f0a30a; --hit: #60a917; --miss: #e51400;
@@ -318,16 +319,16 @@
       P("M69 32L106 22M69 38L106 48M51 32L14 22M51 38L14 48") + P("M6 111q7-5 14 0t14 0t14 0t14 0t14 0t14 0t14 0t14 0") + P("M34 104q7-8 15-4M71 104q8-10 17-2") + P("M86 64q3-3 6 0q3-3 6 0M24 60q2.5-2.5 5 0q2.5-2.5 5 0"),
     "case-dead-air": `<rect x="45" y="16" width="30" height="46" rx="15"/>` + P("M50 27h20M47 33h26M47 39h26M47 45h26M50 51h20") + P("M39 42v6a21 21 0 0 0 42 0v-6M60 69V100M46 106h28l-3-6H49Z") +
       P("M29 31a30 30 0 0 0 0 30M20 25a41 41 0 0 0 0 42M91 31a30 30 0 0 1 0 30M100 25a41 41 0 0 1 0 42"),
-    "case-bake-off": P("M20 76h80M56 76v18h8V76M42 102h36q-4-8-18-8t-18 8Z") +
-      P("M30 76V62M90 76V62M30 62q2.5-3 5 0t5 0t5 0t5 0t5 0t5 0t5 0t5 0t5 0t5 0t5 0t5 0") + P("M35 66v10M41 66v10M47 66v10M53 66v10M59 66v10M65 66v10M71 66v10M77 66v10M85 66v10") +
-      `<ellipse cx="48" cy="55" rx="8" ry="3.5"/><ellipse cx="70" cy="54" rx="8" ry="3.5"/>` + P("M48 51.5v7M42 55h12M70 50.5v7M64 54h12") +
-      `<circle cx="88" cy="28" r="9" stroke-dasharray="2.4 1.8"/><circle cx="88" cy="28" r="5"/>` + P("M84 36l-4 14 5-3 2 4M92 36l4 14-5-3-2 4") + P("M30 30q4-10 0-18M38 34q4-10 0-18"),
+    "case-bake-off": `<g transform="translate(60 61) scale(1.15) translate(-60 -57)">` + P("M14 70L74 42L106 56Z") + P("M14 70V96L106 82V56") +
+      P("M14 79.5L106 65M14 88L106 73.5") + P("M60 50q-6 6 0 9q8 3 16-2q6-5 0-9") + C(68, 40, 7, "k") + P("M69 33q2-11 12-15") + `</g>`,
   };
   const svg = (key) => (art[key] ? `<svg class="art" viewBox="0 0 120 120" aria-hidden="true">${art[key]}</svg>` : "");
+  // Portraits are cached for an hour, so tag them with the page load time: a swapped photo shows on the next refresh.
+  const loadedAt = Date.now();
   function portrait(holder, url, key, alt) {
     if (url) {
       const img = document.createElement("img");
-      img.src = url;
+      img.src = `${url}?v=${loadedAt}`;
       img.alt = alt;
       img.onerror = () => (holder.innerHTML = svg(key));
       holder.replaceChildren(img);
