@@ -13,12 +13,12 @@ function escapeXml(s: string): string {
   return s.replace(/[<>&"']/g, (ch) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[ch]!);
 }
 
-export function twiml(c: Case, wsUrl: string, actionUrl?: string): string {
+export function twiml(c: Case, wsUrl: string, actionUrl?: string, detective?: string): string {
   const v = c.operatorVoice;
   return (
     `<?xml version="1.0" encoding="UTF-8"?>` +
     `<Response><Connect${actionUrl ? ` action="${escapeXml(actionUrl)}"` : ""}>` +
-    `<ConversationRelay url="${escapeXml(wsUrl)}" welcomeGreeting="${escapeXml(welcome(c))}" ` +
+    `<ConversationRelay url="${escapeXml(wsUrl)}" welcomeGreeting="${escapeXml(welcome(c, detective))}" ` +
     `ttsProvider="${v.provider}" voice="${v.voice}" language="${v.language}" ` +
     `dtmfDetection="true" interruptible="any" welcomeGreetingInterruptible="any" ` +
     // Speech recognition hints: the suspects' names, so "Hale" is not heard as "hail".
@@ -95,7 +95,7 @@ class Board {
     res.on("close", () => this.clients.delete(res));
   }
   push(callId: string, caseId: string, e: GameEvent) {
-    const data = `data: ${JSON.stringify({ callId, caseId, ...e })}\n\n`;
+    const data = `data: ${JSON.stringify({ callId, caseId, ...e, name: codeName(callId) })}\n\n`;
     let call = this.calls.get(callId);
     if (!call) {
       call = { events: [], endedAt: null };
@@ -207,7 +207,8 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
         reserved.set(token.split(".")[1], Date.now() + RELAY_TOKEN_TTL_MS);
         relay += `?token=${token}`;
       }
-      res.end(twiml(findCase(url.searchParams.get("case"), defaultCase), relay, `https://${host}/ended`));
+      // The caller's detective name comes from the CallSid, the same name the board and leaderboard use.
+      res.end(twiml(findCase(url.searchParams.get("case"), defaultCase), relay, `https://${host}/ended`, form.CallSid ? codeName(form.CallSid) : undefined));
       return;
     }
     if (url.pathname === "/ended") {
@@ -355,7 +356,8 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
         const params = msg.customParameters as Record<string, unknown> | undefined;
         if (!game) {
           game = start(params?.caseId);
-          game.begin();
+          // Same words the TwiML greeting spoke, so the game's memory matches what the caller heard.
+          game.begin(welcome(findCase(typeof params?.caseId === "string" ? params.caseId : undefined, defaultCase), typeof msg.callSid === "string" ? codeName(msg.callSid) : undefined));
         }
         return;
       }

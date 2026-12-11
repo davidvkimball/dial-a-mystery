@@ -51,11 +51,13 @@ export interface Case {
  * words, and how to play, kept short. The keypad roster comes from the briefing's
  * "Press 1 for Margaret, ..." lines.
  */
-export function welcome(c: Case): string {
+/** The opening line. With the caller's detective name, it tells them the name to find on the case board. */
+export function welcome(c: Case, detective?: string): string {
   const story = c.briefing.split(" Press ")[0];
   const roster = [...c.briefing.matchAll(/Press (\d) for ([^.]+)/g)].map(([, digit, who]) => `${digit} for ${who}`);
   const keys = roster.length ? `, or press ${roster.join(", ")}` : "";
-  return `Dial-a-Mystery. You're the detective. ${c.title}. ${story} ` +
+  const you = detective ? `You're ${detective}: find that name on the case board to follow your call.` : "You're the detective.";
+  return `Dial-a-Mystery. ${you} ${c.title}. ${story} ` +
     `Just tell me who you want to talk to${keys}. Zero for me, star for your notebook, pound to accuse.`;
 }
 

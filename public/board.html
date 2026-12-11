@@ -27,6 +27,14 @@
   .status::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #555; }
   .status.on { color: var(--fg); }
   .status.on::before { background: var(--miss); animation: blink 1.6s ease-in-out infinite; }
+  .calls { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }
+  .calls:empty { display: none; }
+  .calls .label { letter-spacing: 1px; text-transform: uppercase; }
+  .calls button { font: inherit; color: var(--fg); background: #2d2d2d; border: 1px solid transparent; padding: 3px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .calls button:hover { background: #3a3a3a; }
+  .calls button.on { border-color: var(--fg); }
+  .calls button i { width: 7px; height: 7px; border-radius: 50%; background: var(--miss); }
+  .calls button.done i { background: #666; }
   .keys { list-style: none; display: grid; grid-template-columns: repeat(2, auto); gap: 6px 22px; padding: 0; margin: 0; color: var(--dim); font-size: 14px; }
   .keys kbd { display: inline-block; min-width: 30px; padding: 2px 6px; margin-right: 6px; background: #2d2d2d; color: var(--fg); font: inherit; text-align: center; }
   .latency { grid-column: 2 / -1; font-size: 13px; opacity: 0.75; margin: 4px 0 0; }
@@ -180,7 +188,7 @@
   <div class="case-art" id="case-art" aria-hidden="true"></div>
   <div>
     <h1 id="title">dial-a-mystery</h1>
-    <div class="sub"><span>case board, live from the phone line</span><span class="status" id="status">waiting for a call</span></div>
+    <div class="sub"><span>case board, live from the phone line</span><span class="status" id="status">waiting for a call</span><span class="calls" id="calls" aria-label="calls on the board"></span></div>
   </div>
   <ul class="keys" aria-label="Keypad">
     <li><kbd id="key-range">1-4</kbd> call a suspect</li>
@@ -453,21 +461,68 @@
   const es = new EventSource("/events");
   // Each (re)connection replays the server's stored calls from the start: rebuild from them.
   es.onopen = () => {
-    queue = queue.then(() => { currentCall = null; currentDone = true; });
+    queue = queue.then(() => { currentCall = null; currentDone = true; calls.clear(); });
   };
   es.onmessage = (m) => {
     queue = queue.then(() => handle(JSON.parse(m.data))).catch((err) => console.error(err));
   };
+  // Every call's events, so you can switch to your own call by its detective name.
+  const calls = new Map();
+  let chosen = pinned; // the call picked from the list (or ?call=), followed even after it ends
+  function drawCalls() {
+    const box = document.getElementById("calls");
+    const shown = [...calls].filter(([id, c]) => !c.done || id === currentCall);
+    if (!shown.length) return box.replaceChildren();
+    const label = document.createElement("span");
+    label.className = "label";
+    label.textContent = "calls:";
+    box.replaceChildren(label, ...shown.map(([id, c]) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `${id === currentCall ? "on" : ""} ${c.done ? "done" : ""}`;
+      b.title = c.done ? "call ended" : "on the line now";
+      const dot = document.createElement("i");
+      b.append(dot, c.name ?? "caller");
+      b.onclick = () => { queue = queue.then(() => follow(id)); };
+      return b;
+    }));
+  }
+  // Show one call: rebuild the board from that call's events.
+  async function follow(id) {
+    chosen = id;
+    const url = new URL(location.href);
+    url.searchParams.set("call", id);
+    history.replaceState(null, "", url);
+    await show(id);
+    drawCalls();
+  }
+  async function show(id) {
+    const c = calls.get(id);
+    currentCall = id;
+    currentDone = c.done;
+    if (c.caseId && c.caseId !== loadedCase) await loadCase(c.caseId);
+    reset();
+    setStatus(c.done ? "call ended" : "call in progress", !c.done);
+    for (const e of c.events) await apply(e);
+  }
   async function handle(e) {
-    if (pinned && e.callId !== pinned) return;
+    let c = calls.get(e.callId);
+    if (!c) calls.set(e.callId, (c = { name: e.name, caseId: e.caseId, events: [], done: false }));
+    c.events.push(e);
+    if (e.kind === "hungup") c.done = true;
     if (e.callId !== currentCall) {
-      if (!currentDone) return; // another caller: keep following the call on screen
-      currentCall = e.callId;
-      currentDone = false;
-      if (e.caseId && e.caseId !== loadedCase) await loadCase(e.caseId);
-      reset();
-      setStatus("call in progress", true);
+      // Follow a new call only when nothing is on screen, or the call on screen ended and was not picked.
+      const free = currentCall === null || (currentDone && chosen !== currentCall);
+      if (chosen && chosen !== e.callId && calls.has(chosen)) { drawCalls(); return; }
+      if (!free && chosen !== e.callId) { drawCalls(); return; }
+      await show(e.callId);
+      drawCalls();
+      return;
     }
+    await apply(e);
+    drawCalls();
+  }
+  async function apply(e) {
     if (e.kind === "latency") {
       waits.push(e.ms);
       const sorted = [...waits].sort((a, b) => a - b);
@@ -481,7 +536,7 @@
       currentDone = true;
       document.querySelectorAll(".tile, .op").forEach((t) => t.classList.remove("live"));
       setStatus("call ended", false);
-      line("sys", "switchboard", "Call ended. The board shows the next call when it starts.");
+      line("sys", "switchboard", chosen === currentCall ? "Call ended." : "Call ended. The board shows the next call when it starts.");
       return;
     }
     if (e.kind === "connected") {
