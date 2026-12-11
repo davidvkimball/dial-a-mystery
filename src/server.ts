@@ -64,6 +64,8 @@ export interface ServerOptions {
   callCode?: string;
   /** Most cases started per Pacific day (MAX_CALLS_PER_DAY, default 100; 0 means no cap). Later callers hear "call back tomorrow". */
   maxCallsPerDay?: number;
+  /** Record calls (RECORD_CALLS=1), two channels, in your Twilio account. For making the demo video; leave off for the public. */
+  recordCalls?: boolean;
   /** Today's best detectives. Defaults to an in-memory board (LEADERBOARD_FILE keeps it across restarts). */
   leaders?: Leaders;
 }
@@ -182,6 +184,23 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
         return;
       }
       dailyCap.take();
+      if (opts.recordCalls && authToken && form.AccountSid && form.CallSid) {
+        // Starts a two-channel recording once the call is connected; it shows up under Monitor > Recordings.
+        const { AccountSid, CallSid } = form;
+        setTimeout(async () => {
+          try {
+            const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${AccountSid}/Calls/${CallSid}/Recordings.json`, {
+              method: "POST",
+              headers: { authorization: `Basic ${Buffer.from(`${AccountSid}:${authToken}`).toString("base64")}` },
+              body: new URLSearchParams({ RecordingChannels: "dual" }),
+            });
+            const body = (await r.json()) as { sid?: string; message?: string };
+            console.log(`recording ${CallSid}: ${r.ok ? `started ${body.sid} at ${new Date().toISOString()}` : `failed ${r.status} ${body.message ?? ""}`}`);
+          } catch (err) {
+            console.error(`recording ${CallSid}: failed`, err);
+          }
+        }, 1500).unref?.();
+      }
       let relay = `wss://${host}/relay`;
       if (authToken) {
         const token = issueRelayToken(authToken, RELAY_TOKEN_TTL_MS);
@@ -369,6 +388,7 @@ if (import.meta.main) {
     maxCalls: Number(process.env.MAX_CALLS) || undefined,
     maxCallMs: minutes > 0 ? minutes * 60_000 : undefined,
     callCode: process.env.CALL_CODE || undefined,
+    recordCalls: process.env.RECORD_CALLS === "1",
     maxCallsPerDay: process.env.MAX_CALLS_PER_DAY ? Number(process.env.MAX_CALLS_PER_DAY) : undefined,
     leaders: new Leaders(process.env.LEADERBOARD_FILE || undefined),
   });

@@ -2,7 +2,7 @@
 
 ![Dial-a-Mystery: a murder mystery you solve by phone](docs/cover.png)
 
-> **Try it:** call **[DAVID: phone number]** · watch the live case board at **[DAVID: board URL]** · demo video: **[DAVID: YouTube link]**. Live until Feb 16, 2027. Measured on a real call: first word after you stop talking in **[DAVID: median] ms** (slowest 10%: **[DAVID: p90] ms**), from the board's latency line.
+> **Try it:** call **(405) 331-6872** (you need the judges' code from the testing instructions) · watch the live case board at **https://davidvbot.tail5fcca1.ts.net/** · demo video: **[DAVID: YouTube link]**. Live until Feb 16, 2027. Measured on a real call: first word after you stop talking in **[DAVID: median] ms** (slowest 10%: **[DAVID: p90] ms**), from the board's latency line.
 >
 > For mystery fans and game nights: no app, no screen, just a phone. The same engine runs any case written as data, so it also fits role-play practice (sales calls, interviews).
 
