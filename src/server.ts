@@ -155,6 +155,11 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
       }
       res.writeHead(200, { "content-type": "text/xml" });
       const voice = findCase(url.searchParams.get("case"), defaultCase).operatorVoice;
+      if (callCode && url.searchParams.has("tries")) {
+        // What the caller typed or said for the code, so a miss can be traced (never the code itself).
+        const how = form.SpeechResult !== undefined ? `said "${form.SpeechResult}" (confidence ${form.Confidence ?? "?"})` : form.Digits ? "typed" : "no answer";
+        console.log(`code ${form.CallSid ?? "?"}: ${how}, ${codeHeard(form, callCode) ? "accepted" : "not accepted"}`);
+      }
       if (callCode && !codeHeard(form, callCode)) {
         // The first visit asks for the code. Each answer posts back here; "tries" counts the misses so far.
         const answered = url.searchParams.has("tries");
