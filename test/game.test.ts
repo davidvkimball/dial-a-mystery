@@ -310,7 +310,7 @@ test("the welcome says who you are, how to play, and names every suspect with a 
   for (const c of cases) {
     const w = welcome(c);
     assert.match(w, /^Dial-a-Mystery\. You're the detective\./);
-    assert.match(welcome(c, "Detective Ace Greer"), /^Dial-a-Mystery\. You're Detective Ace Greer: find that name on the case board/);
+    assert.match(welcome(c, "Detective Ace Greer"), /^Dial-a-Mystery\. You're Detective Ace Greer\. Keep your eyes on the case board on your screen/);
     assert.match(w, /Just tell me who you want to talk to/);
     for (const s of c.suspects) assert.match(w, new RegExp(`${s.digit} for `));
     const before = `${c.title}. ${c.briefing}`.split(/\s+/).length;

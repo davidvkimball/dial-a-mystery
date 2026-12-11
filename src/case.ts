@@ -61,7 +61,7 @@ export function welcome(c: Case, detective?: string): string {
   const story = c.briefing.split(" Press ")[0];
   const roster = [...c.briefing.matchAll(/Press (\d) for ([^.]+)/g)].map(([, digit, who]) => `${digit} for ${who}`);
   const keys = roster.length ? `, or press ${roster.join(", ")}` : "";
-  const you = detective ? `You're ${detective}: find that name on the case board to follow your call.` : "You're the detective.";
+  const you = detective ? `You're ${detective}. Keep your eyes on the case board on your screen: it shows the story as I tell it, and your name is at the top.` : "You're the detective.";
   return `Dial-a-Mystery. ${you} ${c.title}. ${story} ` +
     `Just tell me who you want to talk to${keys}. Zero for me, star for your notebook, pound to accuse.`;
 }
