@@ -89,7 +89,7 @@ To host it for weeks instead of on your laptop, the `Dockerfile` builds a small 
 ### For judges
 
 - Call the number on the submission page. The operator first asks for the 4 digit code from the testing instructions: type it on the keypad or just say it. Then the case of the day plays. Talk naturally ("I'd like to speak to the captain") or use the keypad: 1 to 4 for suspects, star for your notebook, zero for the operator, pound to name the killer.
-- Open the case board URL on the submission page while you call to watch suspects, transcript and clues update live.
+- Open the case board URL on the submission page while you call to watch suspects, transcript and clues update live. The operator tells you your detective name (for example "You're Detective Ace Greer"); if others are calling at the same time, click that name at the top of the board to follow your own call.
 - A case takes 5 to 15 minutes; calls end politely after `MAX_CALL_MINUTES`. If every line is busy, the operator says so: call back in a few minutes.
 
 ## Writing your own case
