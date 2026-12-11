@@ -218,6 +218,9 @@ export class Game {
 
   /** The call has connected and Twilio is reading the welcome greeting: start listening for silence after it. */
   begin(welcomeGreeting = welcome(this.case)) {
+    // Tell the board the operator is reading the briefing now, so it can show the story as she tells it.
+    this.emit({ kind: "connected", speaker: "operator" });
+    this.emit({ kind: "said", speaker: "operator", text: welcomeGreeting });
     this.armIdle(welcomeGreeting);
   }
 

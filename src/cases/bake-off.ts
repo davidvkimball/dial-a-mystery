@@ -15,6 +15,19 @@ export const bakeOffCase: Case = {
   culpritId: "celeste",
   victim: "Bernard Pike",
   escape: "the real killer is already signing cookbooks two counties over.",
+  scenes: [
+    { phrase: "Maple Hollow Harvest Fair", image: "bake-off-fair.jpg", caption: "The Maple Hollow Harvest Fair, this afternoon" },
+    { phrase: "took one bite", image: "bake-off-tart.jpg", caption: "Head judge Bernard Pike took one bite of a lemon tart" },
+    { phrase: "inside the judging tent", image: "bake-off-tent.jpg", caption: "Inside the judging tent, he collapsed" },
+    { phrase: "deadly peanut allergy", image: "bake-off-peanuts.jpg", caption: "Bernard had a deadly peanut allergy" },
+    { phrase: "certified nut free", image: "bake-off-pies.jpg", caption: "Every entry was certified nut free" },
+    { phrase: "missing from his jacket", image: "bake-off-jacket.jpg", caption: "His emergency pen was missing from his jacket" },
+    { phrase: "late wife's recipe notebook", image: "bake-off-notebook.jpg", caption: "Bernard had his late wife's recipe notebook" },
+    { phrase: "cookbook was copied", image: "bake-off-cookbook.jpg", caption: "Proof that Celeste's bestselling cookbook was copied from it" },
+    { phrase: "took the emergency pen", image: "bake-off-jacket.jpg", caption: "During the break she took the emergency pen from his jacket" },
+    { phrase: "dropped peanut oil", image: "bake-off-dropper.jpg", caption: "She dropped peanut oil on Hattie's lemon tart" },
+    { phrase: "rewrote the tasting order", image: "bake-off-card.jpg", caption: "And rewrote the tasting order so it would be his first bite" },
+  ],
   solution:
     "Celeste Varga did it. Bernard had his late wife's recipe notebook and proof that Celeste's bestselling cookbook was copied from it, " +
     "and his column on Monday would have ended her career. During the break she took the emergency pen from his jacket, " +

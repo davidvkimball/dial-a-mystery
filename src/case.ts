@@ -44,6 +44,11 @@ export interface Case {
   solution: string;
   /** Finishes "X is innocent, and ..." after a wrong accusation. */
   escape: string;
+  /**
+   * Pictures the case board shows while the operator tells the story (the briefing and the solution).
+   * Each one appears when the operator reaches its phrase; image is a file in public/scenes.
+   */
+  scenes?: { phrase: string; image: string; caption: string }[];
 }
 
 /**

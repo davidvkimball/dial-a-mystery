@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { readFile, readdir } from "node:fs/promises";
 import { WebSocketServer, type WebSocket } from "ws";
 import { welcome, type Case } from "./case.ts";
+import { previewEvents } from "./preview.ts";
 import { findCase } from "./cases.ts";
 import { Game, type GameEvent, type Inbound } from "./game.ts";
 import type { Brain } from "./brain.ts";
@@ -91,6 +92,8 @@ class Board {
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
     res.write(": connected\n\n");
     for (const call of this.calls.values()) for (const data of call.events) res.write(data);
+    // Everything after this marker is happening now; the board animates only live events, not the replay.
+    res.write(`data: {"kind":"live"}\n\n`);
     this.clients.add(res);
     res.on("close", () => this.clients.delete(res));
   }
@@ -234,6 +237,11 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
       res.end(JSON.stringify(leaders.top(5).map(({ name, caseTitle, points, rank, solved }) => ({ name, caseTitle, points, rank, solved }))));
       return;
     }
+    if (url.pathname === "/preview.json") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ events: previewEvents(findCase(url.searchParams.get("case"), defaultCase)) }));
+      return;
+    }
     if (url.pathname === "/case.json") {
       const theCase = findCase(url.searchParams.get("case"), defaultCase);
       const files = await portraitFiles();
@@ -251,8 +259,20 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
             portrait: portraitUrl(files, `${theCase.id}-${s.id}`),
             clues: s.clues.map((c) => ({ id: c.id, note: c.note })),
           })),
+          scenes: (theCase.scenes ?? []).map((sc) => ({ phrase: sc.phrase, caption: sc.caption, image: `/scenes/${sc.image}` })),
         }),
       );
+      return;
+    }
+    // Story pictures for the case board: public/scenes/<case>-<name>.jpg.
+    const scene = /^\/scenes\/([a-z0-9-]+\.jpg)$/.exec(url.pathname);
+    if (scene) {
+      try {
+        const img = await readFile(new URL(`../public/scenes/${scene[1]}`, import.meta.url));
+        res.writeHead(200, { "content-type": "image/jpeg", "cache-control": "public, max-age=3600" }).end(img);
+      } catch {
+        res.writeHead(404).end("not found");
+      }
       return;
     }
     // Suspect portraits for the case board: public/portraits/<case>-<suspect>.jpg and operator.jpg.

@@ -83,6 +83,26 @@
   .op .role { font-size: 14px; opacity: .85; }
   .op .live-tag { display: none; align-items: center; gap: 8px; margin-right: 16px; background: rgba(0,0,0,.45); padding: 5px 9px; font-size: 12px; font-weight: 600; letter-spacing: 1px; }
   .op.live .live-tag { display: flex; }
+  /* Spotlight: whoever is talking glows, everyone else dims. */
+  .tile, .op { transition: opacity 450ms, filter 450ms, box-shadow 450ms; }
+  body.spot .tile, body.spot .op { opacity: .2; filter: saturate(.3); }
+  body.spot .tile.spot, body.spot .op.spot { opacity: 1; filter: none; z-index: 4;
+    box-shadow: 0 0 0 3px var(--fg), 0 0 42px 8px color-mix(in srgb, var(--tile) 75%, #fff); }
+  /* The story: picture-book pages that drift slowly while the operator tells it. */
+  .story { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(10,10,10,.62); opacity: 0; pointer-events: none; transition: opacity 700ms ease; }
+  .story.show { opacity: 1; }
+  .story .book { width: min(62vw, 1080px); background: #f3ead7; padding: 16px 16px 0; box-shadow: 0 24px 90px rgba(0,0,0,.65); transform: rotate(-.6deg) translateY(12px); transition: transform 900ms ease; }
+  .story.show .book { transform: rotate(-.6deg) translateY(0); }
+  .story .pic { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #2b2b2b; }
+  .story .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1300ms ease; filter: sepia(.18) saturate(1.05) contrast(1.02); }
+  .story .pic img.on { opacity: 1; animation: drift var(--kb, 8s) ease-in-out forwards; }
+  .story .pic img.on.out { opacity: 0; }
+  .story .pic::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 90px rgba(40,25,10,.45); }
+  .story .tag { position: absolute; z-index: 2; top: 12px; left: 12px; background: rgba(0,0,0,.55); color: #fff; padding: 5px 10px; font-size: 13px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; }
+  .story .caption { min-height: 2.6em; margin: 0; padding: 16px 8px 20px; color: #2b2620; font: italic 28px/1.3 Georgia, "Times New Roman", serif; text-align: center; opacity: 0; transform: translateY(6px); transition: opacity 600ms, transform 600ms; }
+  .story .caption.on { opacity: 1; transform: none; }
+  @keyframes drift { from { transform: scale(var(--s0)) translate(var(--x0), var(--y0)); } to { transform: scale(var(--s1)) translate(var(--x1), var(--y1)); } }
+  @media (prefers-reduced-motion: reduce) { .story .pic img.on { animation: none; } }
   .op.live::before { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; box-shadow: inset 0 0 0 4px var(--fg); animation: ring 2.4s ease-in-out infinite; }
 
   /* notebook */
@@ -228,6 +248,9 @@
     <ol id="leaders" aria-live="polite"><li class="empty">No cases closed yet today. Call in and be first.</li></ol>
   </section>
 </main>
+<div class="story" id="story" aria-live="polite">
+  <div class="book"><div class="pic"><div class="tag">the operator</div></div><p class="caption"></p></div>
+</div>
 <script type="module">
   const tiles = document.getElementById("tiles");
   const log = document.getElementById("log");
@@ -359,11 +382,15 @@
     clueNotes = {};
     clueFrom = {};
     totalClues = 0;
+    byDigit = {};
+    scenes = theCase.scenes ?? [];
+    for (const sc of scenes) new Image().src = sc.image; // load early so each page appears on cue
     tiles.replaceChildren();
     const digits = theCase.suspects.map((s) => s.digit);
     document.getElementById("key-range").textContent = digits.length > 1 ? `${digits[0]}-${digits.at(-1)}` : digits[0];
     theCase.suspects.forEach((s, i) => {
       names[s.id] = s.name;
+      byDigit[s.digit] = s;
       colors[s.id] = palette[i % palette.length];
       const el = document.createElement("div");
       el.className = "tile";
@@ -415,6 +442,77 @@
   }
   let currentCall = null;
   let waits = [];
+  // Animation only for what is happening now: not for the replay of stored events when the board opens.
+  let isLive = false;
+  let replaying = false;
+  let byDigit = {};
+  let scenes = [];
+  let onLine = null; // who the caller is connected to
+  let cueTimers = [];
+  let narrateUntil = 0;
+  const CPS = 15; // spoken characters per second, close to the phone voices
+  const story = document.getElementById("story");
+  const moves = [
+    { s0: 1.04, s1: 1.16, x0: "0%", y0: "0%", x1: "-2%", y1: "-1.5%" },
+    { s0: 1.18, s1: 1.06, x0: "2%", y0: "1.5%", x1: "0%", y1: "0%" },
+    { s0: 1.12, s1: 1.12, x0: "-3%", y0: "0%", x1: "3%", y1: "-1%" },
+    { s0: 1.12, s1: 1.12, x0: "3%", y0: "-1%", x1: "-3%", y1: "1%" },
+  ];
+  function spotlight(who) {
+    document.body.classList.toggle("spot", !!who);
+    document.querySelectorAll(".tile, .op").forEach((t) => t.classList.toggle("spot", !!who && t.id === `tile-${who}`));
+  }
+  function clearCues() {
+    cueTimers.forEach(clearTimeout);
+    cueTimers = [];
+    narrateUntil = 0;
+  }
+  function cue(ms, fn) { cueTimers.push(setTimeout(fn, Math.max(0, ms))); }
+  function hideStory() {
+    story.classList.remove("show");
+    story.querySelector(".caption").classList.remove("on");
+  }
+  function showScene(sc, ms, k) {
+    const pic = story.querySelector(".pic");
+    const img = new Image();
+    img.src = sc.image;
+    img.alt = sc.caption;
+    for (const [key, v] of Object.entries(moves[k % moves.length])) img.style.setProperty(`--${key}`, v);
+    img.style.setProperty("--kb", `${Math.max(4500, ms + 1600)}ms`);
+    pic.append(img);
+    requestAnimationFrame(() => requestAnimationFrame(() => img.classList.add("on")));
+    pic.querySelectorAll("img").forEach((old) => {
+      if (old === img) return;
+      old.classList.add("out");
+      setTimeout(() => old.remove(), 1500);
+    });
+    const cap = story.querySelector(".caption");
+    cap.classList.remove("on");
+    setTimeout(() => { cap.textContent = sc.caption; cap.classList.add("on"); }, 300);
+    story.classList.add("show");
+  }
+  // The operator is talking: she glows, the story pictures come up as she reaches them,
+  // and each suspect lights up as she names them on the keypad list.
+  function narrate(text) {
+    clearCues();
+    const t = (i) => (i / CPS) * 1000;
+    const end = t(text.length);
+    narrateUntil = Date.now() + end + 400;
+    spotlight("operator");
+    const hits = scenes.map((sc) => ({ ...sc, i: text.indexOf(sc.phrase) })).filter((sc) => sc.i >= 0).sort((a, b) => a.i - b.i);
+    hits.forEach((sc, k) => {
+      const start = t(sc.i) - 300;
+      const stop = k + 1 < hits.length ? t(hits[k + 1].i) - 300 : Math.min(end, t(sc.i) + 4800);
+      cue(start, () => showScene(sc, stop - start, k));
+    });
+    if (hits.length) cue(Math.min(end + 600, t(hits.at(-1).i) + 4800), hideStory);
+    const named = [...text.matchAll(/\b(\d) for /g)].map((m) => ({ i: m.index, s: byDigit[m[1]] })).filter((n) => n.s);
+    named.forEach((n, k) => {
+      cue(t(n.i), () => spotlight(n.s.id));
+      if (k === named.length - 1) cue(t(n.i) + 2600, () => spotlight("operator"));
+    });
+    cue(end + 400, () => { narrateUntil = 0; spotlight(onLine && onLine !== "operator" ? onLine : null); });
+  }
   // The board follows one call at a time, so two callers' transcripts never mix.
   // ?call=<CallSid> pins it to one call. Otherwise it takes the next call once this one ends.
   const pinned = new URLSearchParams(location.search).get("call");
@@ -458,14 +556,18 @@
   await loadCase(new URLSearchParams(location.search).get("case"));
   // Handle events one at a time, so a case switch finishes loading before the next event lands.
   let queue = Promise.resolve();
-  const es = new EventSource("/events");
-  // Each (re)connection replays the server's stored calls from the start: rebuild from them.
-  es.onopen = () => {
-    queue = queue.then(() => { currentCall = null; currentDone = true; calls.clear(); });
-  };
-  es.onmessage = (m) => {
-    queue = queue.then(() => handle(JSON.parse(m.data))).catch((err) => console.error(err));
-  };
+  // /?preview plays a scripted call on this board only: no phone call, no model, nothing charged.
+  const preview = new URLSearchParams(location.search).has("preview");
+  if (!preview) {
+    const es = new EventSource("/events");
+    // Each (re)connection replays the server's stored calls from the start: rebuild from them, without animation.
+    es.onopen = () => {
+      queue = queue.then(() => { currentCall = null; currentDone = true; isLive = false; calls.clear(); });
+    };
+    es.onmessage = (m) => {
+      queue = queue.then(() => handle(JSON.parse(m.data))).catch((err) => console.error(err));
+    };
+  }
   // Every call's events, so you can switch to your own call by its detective name.
   const calls = new Map();
   let chosen = pinned; // the call picked from the list (or ?call=), followed even after it ends
@@ -501,11 +603,17 @@
     currentCall = id;
     currentDone = c.done;
     if (c.caseId && c.caseId !== loadedCase) await loadCase(c.caseId);
+    clearCues();
+    hideStory();
+    spotlight(null);
+    onLine = null;
     reset();
     setStatus(c.done ? "call ended" : "call in progress", !c.done);
-    for (const e of c.events) await apply(e);
+    replaying = true;
+    try { for (const e of c.events) await apply(e); } finally { replaying = false; }
   }
   async function handle(e) {
+    if (e.kind === "live") { isLive = true; return; }
     let c = calls.get(e.callId);
     if (!c) calls.set(e.callId, (c = { name: e.name, caseId: e.caseId, events: [], done: false }));
     c.events.push(e);
@@ -523,6 +631,7 @@
     drawCalls();
   }
   async function apply(e) {
+    const animate = isLive && !replaying;
     if (e.kind === "latency") {
       waits.push(e.ms);
       const sorted = [...waits].sort((a, b) => a - b);
@@ -534,6 +643,8 @@
     }
     if (e.kind === "hungup") {
       currentDone = true;
+      onLine = null;
+      if (Date.now() > narrateUntil) spotlight(null);
       document.querySelectorAll(".tile, .op").forEach((t) => t.classList.remove("live"));
       setStatus("call ended", false);
       line("sys", "switchboard", chosen === currentCall ? "Call ended." : "Call ended. The board shows the next call when it starts.");
@@ -542,9 +653,16 @@
     if (e.kind === "connected") {
       document.querySelectorAll(".tile, .op").forEach((t) => t.classList.toggle("live", t.id === `tile-${e.speaker}`));
       document.getElementById(`tile-${e.speaker}`)?.classList.add("met");
+      onLine = e.speaker;
+      if (animate) { clearCues(); hideStory(); }
+      spotlight(e.speaker);
       line("sys", "switchboard", `Connected to ${names[e.speaker] ?? e.speaker}`);
     } else if (e.kind === "heard") line("heard", "detective", e.text);
-    else if (e.kind === "said") line("said", names[e.speaker] ?? e.speaker, e.text, e.speaker);
+    else if (e.kind === "said") {
+      line("said", names[e.speaker] ?? e.speaker, e.text, e.speaker);
+      if (e.speaker === "operator") { if (animate) narrate(e.text); }
+      else if (Date.now() > narrateUntil) spotlight(e.speaker);
+    }
     else if (e.kind === "clue") {
       document.querySelector(`[data-clue="${e.clueId}"]`)?.classList.add("on");
       notebook.querySelector(".empty")?.remove();
@@ -566,7 +684,10 @@
       page.scrollTop = page.scrollHeight;
       countClues();
       line("clue", "new clue", clueNotes[e.clueId]);
-    } else if (e.kind === "nudge") line("nudge", names[e.speaker] ?? e.speaker, e.text, e.speaker);
+    } else if (e.kind === "nudge") {
+      line("nudge", names[e.speaker] ?? e.speaker, e.text, e.speaker);
+      if (e.speaker === "operator" && animate) narrate(e.text);
+    }
     else if (e.kind === "ended" && e.score) {
       const s = e.score;
       const box = document.getElementById("score");
@@ -593,6 +714,22 @@
       setStatus(e.correct ? "case closed" : "case unsolved", false);
     }
   }
+  async function runPreview() {
+    const res = await fetch(`/preview.json?case=${encodeURIComponent(loadedCase)}`);
+    const { events } = await res.json();
+    isLive = true;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    await wait(1200);
+    for (const e of events) {
+      await handle({ callId: "preview", caseId: loadedCase, name: "Detective Preview", ...e });
+      if (e.kind === "said") await wait((e.text.length / CPS) * 1000 + 900);
+      else if (e.kind === "heard") await wait(1600);
+      else if (e.kind === "connected") await wait(900);
+      else await wait(500);
+    }
+    setStatus("preview finished: reload to play it again", false);
+  }
+  if (preview) void runPreview();
 </script>
 </body>
 </html>
