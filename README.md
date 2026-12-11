@@ -42,6 +42,7 @@ When you accuse, you hear the solution and your score: clues found, suspects que
 - `interrupt` messages trim the suspect's memory to the words the caller actually heard.
 - ConversationRelay has no silence event, so the game runs its own timer that starts once the last line has had time to play.
 - On a verdict, the game speaks the solution and score and sends `end` with `handoffData` like `{"solved":true,"clues":6,"points":180,"rank":"Detective Inspector"}`. Twilio posts that to the `<Connect action>` URL (`/ended`), which logs it and hangs up.
+- Suspect portraits live in `public/portraits/<case>-<suspect>.jpg` (and `operator.jpg`); the board picks them up without a restart and falls back to its own line art for any that are missing.
 - `/` is a live case board. Open it next to the call and watch suspects light up, the transcript scroll, and clues land in the notebook in real time (Server-Sent Events). It follows one call at a time (two callers' transcripts never mix; add `?call=<CallSid>` to pin one), and catches up if you open or refresh it mid-call.
 - The board also shows how fast the voices on the line answer (suspects and operator): the server's time from the caller's finished sentence to the first word it sends back (median and slowest 10%), so real latency numbers can go in the write-up.
 
@@ -97,7 +98,7 @@ The same engine works for anything that is "call a character and find things out
 
 ## Screenshots
 
-`node scripts/board-snapshot.ts docs/board.png` plays a scripted game through the real server (no phone, no API key) and screenshots the case board with headless Chromium (or headless Firefox with `BROWSER=firefox`). Add `--mid` to stop before the accusation. `docs/board-mid.png` and `docs/board-solved.png` were made this way.
+`node scripts/board-snapshot.ts docs/board.png` plays a scripted game through the real server (no phone, no API key) and screenshots the case board with headless Chromium (or headless Firefox with `BROWSER=firefox`, or `BROWSER=firefox-screenshot` where WebDriver hangs). Add `--mid` to stop before the accusation, `--case dead-air` or `--case bake-off` for the other cases, and `SIZE=390x844` for a phone-sized board (the default is 1920x940, a 1080p screen). `docs/board-mid.png` and `docs/board-solved.png` were made this way.
 
 ## License
 

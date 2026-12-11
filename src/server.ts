@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { WebSocketServer, type WebSocket } from "ws";
 import { welcome, type Case } from "./case.ts";
 import { findCase } from "./cases.ts";
@@ -25,6 +25,21 @@ export function twiml(c: Case, wsUrl: string, actionUrl?: string): string {
     `<Parameter name="caseId" value="${escapeXml(c.id)}" />` +
     `</ConversationRelay></Connect></Response>`
   );
+}
+
+/** Files in public/portraits, read on each request so new portraits show without a restart. */
+async function portraitFiles(): Promise<string[]> {
+  try {
+    return await readdir(new URL("../public/portraits/", import.meta.url));
+  } catch {
+    return [];
+  }
+}
+
+/** The portrait URL for a base name like "bake-off-celeste", or null when there is none (the board draws line art). */
+export function portraitUrl(files: string[], base: string): string | null {
+  const file = ["jpg", "png", "webp"].map((ext) => `${base}.${ext}`).find((f) => files.includes(f));
+  return file ? `/portraits/${file}` : null;
 }
 
 const RELAY_TOKEN_TTL_MS = 60_000;
@@ -170,20 +185,35 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
     }
     if (url.pathname === "/case.json") {
       const theCase = findCase(url.searchParams.get("case"), defaultCase);
+      const files = await portraitFiles();
       res.writeHead(200, { "content-type": "application/json" });
       res.end(
         JSON.stringify({
           id: theCase.id,
           title: theCase.title,
+          operatorPortrait: portraitUrl(files, "operator"),
           suspects: theCase.suspects.map((s) => ({
             id: s.id,
             digit: s.digit,
             name: s.name,
             role: s.role,
+            portrait: portraitUrl(files, `${theCase.id}-${s.id}`),
             clues: s.clues.map((c) => ({ id: c.id, note: c.note })),
           })),
         }),
       );
+      return;
+    }
+    // Suspect portraits for the case board: public/portraits/<case>-<suspect>.jpg and operator.jpg.
+    const portrait = /^\/portraits\/([a-z0-9-]+\.(jpg|png|webp))$/.exec(url.pathname);
+    if (portrait) {
+      try {
+        const img = await readFile(new URL(`../public/portraits/${portrait[1]}`, import.meta.url));
+        const type = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" }[portrait[2]];
+        res.writeHead(200, { "content-type": type!, "cache-control": "public, max-age=3600" }).end(img);
+      } catch {
+        res.writeHead(404).end("not found");
+      }
       return;
     }
     if (url.pathname === "/" || url.pathname === "/board") {

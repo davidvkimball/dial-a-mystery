@@ -5,113 +5,364 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dial-a-Mystery case board</title>
 <style>
-  :root { --bg: #111; --fg: #f2f2f2; --dim: #8a8a8a; --accent: #f0a30a; --hit: #60a917; --miss: #e51400; }
+  :root {
+    --bg: #111; --fg: #f2f2f2; --dim: #8a8a8a; --panel: #1d1d1d; --accent: #f0a30a; --hit: #60a917; --miss: #e51400;
+    --paper: #f4efe1; --ink: #1f2b4a; --rule: #bccbe0; --margin: #df5a5f;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font-family: "Segoe UI", "Selawik", "Open Sans", system-ui, sans-serif; }
-  header { padding: 32px 40px 8px; }
-  h1 { font-weight: 200; font-size: 56px; margin: 0; letter-spacing: -1px; text-transform: lowercase; }
-  .sub { color: var(--dim); font-size: 20px; font-weight: 300; margin-top: 4px; }
-  .keys { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 0; margin: 16px 0 0; color: var(--dim); font-size: 15px; }
-  .keys kbd { display: inline-block; min-width: 28px; padding: 2px 6px; margin-right: 6px; background: #2d2d2d; color: var(--fg); font: inherit; text-align: center; }
-  main { display: grid; grid-template-columns: 2fr 1fr; gap: 32px; padding: 24px 40px 40px; }
-  h2 { font-weight: 300; font-size: 28px; margin: 0 0 12px; text-transform: lowercase; }
-  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .tile { background: var(--tile, #2d2d2d); color: #fff; opacity: .6; padding: 16px; min-height: 150px; display: flex; flex-direction: column; transition: opacity 200ms; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--fg); font-family: "Segoe UI", "Selawik", "Open Sans", system-ui, sans-serif; }
+  svg.art { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  svg.art .f { fill: var(--tile, var(--bg)); }
+  svg.art .k { fill: currentColor; stroke: none; }
+
+  /* header */
+  header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 20px; padding: 20px 32px 8px; }
+  .case-art { width: 84px; height: 84px; background: var(--case, #1ba1e2); color: #fff; padding: 8px; }
+  .case-art svg { width: 100%; height: 100%; stroke-width: 2.2; }
+  h1 { font-weight: 200; font-size: 46px; line-height: 1.05; margin: 0; letter-spacing: -1px; text-transform: lowercase; }
+  .sub { color: var(--dim); font-size: 17px; font-weight: 300; margin-top: 4px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .status { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; color: var(--dim); }
+  .status::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #555; }
+  .status.on { color: var(--fg); }
+  .status.on::before { background: var(--miss); animation: blink 1.6s ease-in-out infinite; }
+  .keys { list-style: none; display: grid; grid-template-columns: repeat(2, auto); gap: 6px 22px; padding: 0; margin: 0; color: var(--dim); font-size: 14px; }
+  .keys kbd { display: inline-block; min-width: 30px; padding: 2px 6px; margin-right: 6px; background: #2d2d2d; color: var(--fg); font: inherit; text-align: center; }
+  .latency { grid-column: 2 / -1; font-size: 13px; opacity: 0.75; margin: 4px 0 0; }
+  .latency:empty { display: none; }
+
+  h2 { font-weight: 300; font-size: 26px; margin: 0 0 10px; text-transform: lowercase; display: flex; align-items: baseline; gap: 10px; }
+  h2 .count { font-size: 15px; color: var(--dim); font-weight: 400; }
+  h2 svg { width: 22px; height: 22px; align-self: center; color: var(--dim); stroke-width: 2; }
+
+  main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; padding: 16px 16px 32px; }
+  main > section { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+
+  /* suspect tiles */
+  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(210px, 1fr); gap: 8px; }
+  .tile { --tile: #2d2d2d; position: relative; overflow: hidden; background: var(--tile); color: #fff; opacity: .62; transition: opacity 300ms; }
   .tile.live, .tile.met { opacity: 1; }
-  .tile.live { outline: 4px solid var(--fg); outline-offset: -4px; }
-  .tile .live-tag { display: none; font-size: 12px; font-weight: 600; letter-spacing: 1px; margin-top: 4px; }
-  .tile.live .live-tag { display: block; }
-  .tile .digit { font-size: 44px; font-weight: 200; line-height: 1; }
-  .tile .name { font-size: 22px; font-weight: 400; margin-top: auto; }
-  .tile .role { font-size: 14px; opacity: .75; }
-  .tile .clues { font-size: 13px; margin-top: 8px; }
-  .tile .clues span { display: inline-block; width: 12px; height: 12px; margin-right: 4px; border: 1px solid currentColor; }
-  .tile .clues span.on { background: currentColor; }
-  .tile .clues::before { content: "clues"; margin-right: 8px; opacity: .8; vertical-align: 1px; }
-  #log { list-style: none; margin: 0; padding: 0; max-height: 70vh; overflow-y: auto; font-size: 16px; }
-  #log li { padding: 8px 0; border-bottom: 1px solid #222; }
-  #log .who { color: var(--accent); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
-  #log .heard .who { color: var(--dim); }
-  #log .clue { color: var(--hit); }
-  #notebook { list-style: none; padding: 0; margin: 24px 0 0; }
-  #notebook li { background: var(--hit); color: #fff; padding: 10px 12px; margin-bottom: 6px; font-size: 15px; }
-  #verdict { font-size: 40px; font-weight: 200; margin-top: 16px; }
+  .tile .portrait { position: absolute; inset: 0; }
+  .tile .portrait img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; filter: grayscale(1) contrast(1.08); mix-blend-mode: luminosity; transition: filter 700ms; display: block; }
+  .tile.live .portrait img { filter: none; mix-blend-mode: normal; }
+  .tile .portrait svg { position: absolute; right: 4%; top: 4%; height: 80%; width: auto; aspect-ratio: 1; color: rgba(255,255,255,.94); stroke-width: 1.5; }
+  .tile::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(to top, var(--tile) 0%, color-mix(in srgb, var(--tile) 78%, transparent) 24%, transparent 52%); }
+  .tile.live::before { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; box-shadow: inset 0 0 0 4px var(--fg); animation: ring 2.4s ease-in-out infinite; }
+  .tile .digit { position: absolute; z-index: 2; top: 8px; left: 14px; font-size: 46px; font-weight: 200; line-height: 1; text-shadow: 0 1px 8px rgba(0,0,0,.35); }
+  .tile .live-tag { position: absolute; z-index: 2; top: 14px; right: 14px; display: none; align-items: center; gap: 8px; background: rgba(0,0,0,.55); padding: 5px 9px; font-size: 12px; font-weight: 600; letter-spacing: 1px; }
+  .tile.live .live-tag { display: flex; }
+  .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+  .bars i { width: 3px; height: 4px; background: currentColor; animation: bar 900ms ease-in-out infinite; }
+  .bars i:nth-child(2) { animation-delay: -300ms; } .bars i:nth-child(3) { animation-delay: -600ms; } .bars i:nth-child(4) { animation-delay: -150ms; }
+  .tile .info { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; padding: 12px 14px 12px; }
+  .tile .name { font-size: 22px; font-weight: 400; line-height: 1.15; }
+  .tile .role { font-size: 14px; opacity: .85; }
+  .tile .clues { font-size: 13px; margin-top: 8px; display: flex; align-items: center; }
+  .tile .clues span { display: inline-block; width: 13px; height: 13px; margin-right: 5px; border: 1px solid currentColor; transition: background-color 500ms; }
+  .tile .clues span.on { background: currentColor; animation: pop 900ms ease-out; }
+  .tile .clues::before { content: "clues"; margin-right: 8px; opacity: .85; }
+
+  .op { --tile: #647687; display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: center; gap: 14px; height: 84px; margin-top: 8px; background: var(--tile); opacity: .75; position: relative; overflow: hidden; }
+  .op.live { opacity: 1; }
+  .op .portrait { position: relative; width: 84px; height: 84px; overflow: hidden; background: color-mix(in srgb, var(--tile) 80%, #000); }
+  .op .portrait img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; filter: grayscale(1) contrast(1.08); mix-blend-mode: luminosity; display: block; }
+  .op.live .portrait img { filter: none; mix-blend-mode: normal; }
+  .op .portrait svg { width: 100%; height: 100%; color: #fff; stroke-width: 2; }
+  .op .digit { font-size: 34px; font-weight: 200; line-height: 1; margin-right: 6px; }
+  .op .name { font-size: 20px; display: flex; align-items: baseline; gap: 4px; }
+  .op .role { font-size: 14px; opacity: .85; }
+  .op .live-tag { display: none; align-items: center; gap: 8px; margin-right: 16px; background: rgba(0,0,0,.45); padding: 5px 9px; font-size: 12px; font-weight: 600; letter-spacing: 1px; }
+  .op.live .live-tag { display: flex; }
+  .op.live::before { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; box-shadow: inset 0 0 0 4px var(--fg); animation: ring 2.4s ease-in-out infinite; }
+
+  /* notebook */
+  .notebook { flex: 1; min-height: 260px; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); }
+  .notebook .coil { height: 24px; flex: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='24'%3E%3Ccircle cx='13' cy='17' r='3.4' fill='%23111'/%3E%3Cpath d='M13 17C8 11 9 3 16 1' fill='none' stroke='%23a9adb3' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E") 6px 0 / 26px 24px repeat-x, var(--bg); background-color: var(--paper); box-shadow: inset 0 6px 0 var(--bg); }
+  .notebook .page { flex: 1; overflow-y: auto; position: relative; padding: 8px 18px 18px 64px; font-size: 17px; line-height: 30px;
+    background: linear-gradient(to right, transparent 50px, var(--margin) 50px, var(--margin) 51.5px, transparent 51.5px),
+                repeating-linear-gradient(to bottom, transparent 0 29px, var(--rule) 29px 30px);
+    background-attachment: local; background-position: 0 8px; }
+  .notebook .head { display: flex; justify-content: space-between; color: #7f8aa3; font-size: 13px; letter-spacing: 1px; text-transform: lowercase; }
+  #notebook { list-style: none; padding: 0; margin: 0; counter-reset: clue; }
+  #notebook li { position: relative; counter-increment: clue; animation: write 1100ms steps(28, end); }
+  #notebook li .from { position: absolute; left: -46px; top: 8px; width: 15px; height: 15px; background: var(--c, #666); color: #fff; font-size: 10px; line-height: 15px; text-align: center; font-weight: 600; }
+  #notebook li::after { content: ""; position: absolute; left: -6px; right: -6px; top: 3px; bottom: 3px; background: #ffe45c; opacity: 0; z-index: -1; }
+  #notebook li.fresh::after { animation: marker 5s ease-out; }
+  #notebook li { isolation: isolate; }
+  #notebook .empty { color: #8b93a8; font-style: italic; animation: none; }
+  .notebook { position: relative; }
+  .stamp { position: absolute; right: 26px; bottom: 26px; z-index: 2; display: none; padding: 6px 14px; border: 3px solid currentColor; font-size: 26px; font-weight: 600; letter-spacing: 3px; text-transform: uppercase; transform: rotate(-8deg); opacity: .85; pointer-events: none; }
+  .stamp.win { display: block; color: #2f7d0f; } .stamp.lose { display: block; color: #c0141c; }
+  .stamp.win, .stamp.lose { animation: stamp 500ms ease-out; }
+  @keyframes stamp { from { opacity: 0; } to { opacity: .85; } }
+
+  /* right column */
+  #verdict { font-size: 30px; font-weight: 200; padding: 12px 16px; color: #fff; margin-bottom: 8px; }
   #verdict:empty { display: none; }
-  header #score { max-width: 960px; }
-  #verdict.win { color: var(--hit); } #verdict.lose { color: var(--miss); }
-  #log .nudge { color: var(--dim); font-style: italic; }
-  #score { display: none; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+  #verdict.win { background: var(--hit); } #verdict.lose { background: var(--miss); }
+  #score { display: none; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 18px; }
   #score.show { display: grid; }
-  #score div { background: #2d2d2d; padding: 12px; }
-  #score b { display: block; font-size: 36px; font-weight: 200; }
+  #score div { background: #2d2d2d; padding: 10px 12px; min-width: 0; }
+  #score b { display: block; font-size: 30px; font-weight: 200; line-height: 1.15; overflow-wrap: anywhere; }
+  #score div:first-child b { font-size: 20px; line-height: 1.3; padding: 5px 0 2px; }
   #score span { font-size: 13px; color: var(--dim); text-transform: lowercase; }
-  @media (max-width: 800px) { main { grid-template-columns: 1fr; } h1 { font-size: 40px; } }
-  @media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
-  #leaders { list-style: none; padding: 0; margin: 0 0 28px; counter-reset: place; }
-  #leaders li { display: grid; grid-template-columns: 28px 1fr auto; gap: 2px 10px; padding: 8px 0; border-bottom: 1px solid #222; counter-increment: place; }
-  #leaders li::before { content: counter(place); grid-row: span 2; font-size: 26px; font-weight: 200; color: var(--accent); }
-  #leaders .pts { font-size: 20px; font-weight: 300; text-align: right; }
+
+  #log { list-style: none; margin: 0 0 22px; padding: 14px 6px 0 0; max-height: 60vh; overflow-y: auto; font-size: 16px; mask-image: linear-gradient(to bottom, transparent 0, #000 28px); }
+  #log li { padding: 7px 0 7px 12px; border-left: 3px solid var(--c, #333); margin-bottom: 6px; }
+  #log .who { color: var(--accent); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
+  #log .heard { --c: #444; } #log .heard .who { color: var(--dim); }
+  #log .sys { --c: transparent; color: var(--dim); font-size: 14px; }
+  #log .sys .who { color: var(--dim); }
+  #log .clue { --c: var(--hit); color: var(--hit); }
+  #log .clue .who { color: var(--hit); }
+  #log .nudge { color: var(--dim); font-style: italic; }
+
+  #leaders { list-style: none; padding: 0; margin: 0; counter-reset: place; }
+  #leaders li { display: grid; grid-template-columns: 28px 1fr auto; gap: 0 10px; padding: 6px 0; border-bottom: 1px solid #222; counter-increment: place; }
+  #leaders li::before { content: counter(place); grid-row: span 2; font-size: 26px; font-weight: 200; color: var(--accent); line-height: 1.2; }
+  #leaders .pts { font-size: 19px; font-weight: 300; text-align: right; }
   #leaders .meta { grid-column: 2 / -1; font-size: 13px; color: var(--dim); }
-  #leaders .empty { display: block; color: var(--dim); font-size: 15px; }
+  #leaders .empty { display: block; color: var(--dim); font-size: 15px; border: 0; }
   #leaders .empty::before { content: none; }
-  .latency { font-size: 13px; opacity: 0.75; margin: 8px 0 0; }
+
+  @keyframes blink { 50% { opacity: .25; } }
+  @keyframes ring { 50% { box-shadow: inset 0 0 0 4px rgba(242,242,242,.55); } }
+  @keyframes bar { 0%, 100% { height: 3px; } 50% { height: 12px; } }
+  @keyframes pop { 0% { box-shadow: 0 0 0 0 rgba(255,255,255,.9); } 100% { box-shadow: 0 0 0 9px rgba(255,255,255,0); } }
+  @keyframes write { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+  @keyframes marker { 0%, 50% { opacity: .55; } 100% { opacity: 0; } }
+
+  /* phone: stacked */
+  @media (max-width: 640px) {
+    header { grid-template-columns: auto minmax(0, 1fr); padding: 16px 16px 4px; gap: 0 14px; }
+    .case-art { width: 60px; height: 60px; padding: 5px; }
+    h1 { font-size: 28px; letter-spacing: -.5px; }
+    .sub { font-size: 14px; }
+    .keys { grid-column: 1 / -1; grid-template-columns: repeat(2, auto); justify-content: start; margin-top: 14px; font-size: 13px; }
+    .latency { grid-column: 1 / -1; }
+    .tiles { grid-auto-rows: 236px; }
+    .tile .digit { font-size: 34px; }
+    .tile .portrait svg { height: 62%; top: 6%; right: 2%; }
+    .tile .name { font-size: 17px; }
+    .tile .role { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .op { grid-template-columns: 64px minmax(0, 1fr) auto; height: 64px; gap: 10px; }
+    .op .portrait { width: 64px; height: 64px; }
+    .op .role { display: none; }
+    .op .live-tag { margin-right: 8px; font-size: 10px; padding: 4px 6px; }
+    .notebook .page { padding-bottom: 84px; font-size: 16px; }
+    .tile .live-tag { top: 10px; right: 8px; padding: 4px 6px; font-size: 10px; }
+    .tile .clues::before { margin-right: 6px; }
+    #score { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  /* tablet and small laptop: two columns, page scrolls */
+  @media (min-width: 900px) {
+    main { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); padding: 16px 32px 32px; }
+    main > section.line { grid-column: 1 / -1; }
+  }
+  /* desktop and a TV at 1080p: everything on one screen, only the notebook and the line scroll */
+  @media (min-width: 1200px) and (min-height: 700px) {
+    body { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+    main { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); padding: 14px 32px 24px; }
+    main > section.line { grid-column: auto; }
+    .tiles { flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
+    .notebook { min-height: 0; }
+    #log { flex: 1; max-height: none; min-height: 120px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
 </style>
 </head>
 <body>
 <header>
-  <h1 id="title">dial-a-mystery</h1>
-  <div class="sub">case board, live from the phone line</div>
+  <div class="case-art" id="case-art" aria-hidden="true"></div>
+  <div>
+    <h1 id="title">dial-a-mystery</h1>
+    <div class="sub"><span>case board, live from the phone line</span><span class="status" id="status">waiting for a call</span></div>
+  </div>
   <ul class="keys" aria-label="Keypad">
     <li><kbd id="key-range">1-4</kbd> call a suspect</li>
     <li><kbd>*</kbd> notebook</li>
     <li><kbd>0</kbd> operator</li>
     <li><kbd>#</kbd> name the killer</li>
   </ul>
-  <div id="verdict" aria-live="polite"></div>
-  <div id="score" aria-live="polite"></div>
   <p id="latency" class="latency"></p>
 </header>
 <main>
   <section>
     <h2>suspects</h2>
     <div class="tiles" id="tiles"></div>
-    <h2 style="margin-top:24px">notebook</h2>
-    <ul id="notebook"></ul>
+    <div class="op" id="tile-operator">
+      <div class="portrait" id="op-portrait"></div>
+      <div><div class="name"><span class="digit">0</span>operator</div><div class="role">the switchboard: puts you through, reads your notebook, takes your accusation</div></div>
+      <div class="live-tag"><span class="bars"><i></i><i></i><i></i><i></i></span>ON THE LINE</div>
+    </div>
   </section>
   <section>
-    <h2>today's best detectives</h2>
-    <ol id="leaders" aria-live="polite"><li class="empty">No cases closed yet today. Call in and be first.</li></ol>
+    <h2><svg class="art" viewBox="0 0 32 32" aria-hidden="true"><path d="M7 25l1.6-6.2L21.5 5.9a2.6 2.6 0 0 1 3.7 3.7L12.3 22.5Z M19.6 7.8l3.7 3.7 M8.6 18.8l3.7 3.7 M4 28.5h12"/></svg>notebook <span class="count" id="clue-count"></span></h2>
+    <div class="notebook">
+      <div class="coil" aria-hidden="true"></div>
+      <div class="page">
+        <div class="head"><span id="nb-case">case notes</span><span>detective</span></div>
+        <ul id="notebook"></ul>
+      </div>
+      <div class="stamp" id="stamp" aria-hidden="true"></div>
+    </div>
+  </section>
+  <section class="line">
+    <div id="verdict" aria-live="polite"></div>
+    <div id="score" aria-live="polite"></div>
     <h2>the line</h2>
     <ul id="log" aria-live="polite"></ul>
+    <h2>today's best detectives</h2>
+    <ol id="leaders" aria-live="polite"><li class="empty">No cases closed yet today. Call in and be first.</li></ol>
   </section>
 </main>
 <script type="module">
   const tiles = document.getElementById("tiles");
   const log = document.getElementById("log");
+  const notebook = document.getElementById("notebook");
   // Metro accent colors: cobalt, teal, crimson, amber, violet, emerald.
   const palette = ["#0050ef", "#00aba9", "#a20025", "#c27d00", "#6a00ff", "#008a00"];
+  const caseColors = { "gull-point": "#1ba1e2", "dead-air": "#d80073", "bake-off": "#f0a30a" };
   let names = {};
   let clueNotes = {};
+  let clueFrom = {};
+  let colors = {};
+  let totalClues = 0;
   let loadedCase = null;
+
+  // Original line art, drawn on a 120 x 120 grid. Used for the case header, and for any
+  // suspect without a portrait file in public/portraits.
+  const P = (d, cls = "") => `<path${cls ? ` class="${cls}"` : ""} d="${d}"/>`;
+  const C = (cx, cy, r, cls = "") => `<circle${cls ? ` class="${cls}"` : ""} cx="${cx}" cy="${cy}" r="${r}"/>`;
+  const HEAD = P("M41 50C41 31 79 31 79 50C79 66 71 79 60 79C49 79 41 66 41 50Z", "f");
+  const EARS = P("M41.5 51c-4.5-1.5-6 7-.5 9M78.5 51c4.5-1.5 6 7 .5 9", "f");
+  const NECK = P("M53 76v11M67 76v11");
+  const BODY = P("M14 120C17 100 34 91 53 87M67 87C86 91 103 100 106 120");
+  const NOSE = P("M60 55q-3 8 1 9");
+  const EYES = { calm: P("M50.5 54.5q3-2.2 6 0M63.5 54.5q3-2.2 6 0"), open: C(53.5, 54, 1.4, "k") + C(66.5, 54, 1.4, "k"),
+    wide: C(53.5, 54, 2.8) + C(66.5, 54, 2.8) + C(53.8, 54.4, 1.2, "k") + C(66.8, 54.4, 1.2, "k") };
+  const BROWS = { calm: P("M49 48.5q4-2 8 0M63 48.5q4-2 8 0"), stern: P("M49 48.5l8 1.6M71 48.5l-8 1.6"), arch: P("M49 49q4-4.5 8-1M63 48q4-4.5 8 1"),
+    worry: P("M49 49.5l8-2.4M71 49.5l-8-2.4"), raised: P("M49 47q4-3 8-1M63 46q4-3 8 1") };
+  const MOUTH = { smile: P("M54.5 68.5q5.5 4 11 0"), flat: P("M55 69.5h10"), smirk: P("M55 69.5q6 1 10-2.5"), worry: P("M55.5 70.5q4.5-2.5 9 0"),
+    grin: P("M53 67.5q7 7 14 0Z") + P("M54 68.5h12") };
+  const face = (e, b, m) => EYES[e] + BROWS[b] + NOSE + (m ? MOUTH[m] : "");
+  const pearls = [[50, 86], [52.5, 87.8], [55, 89], [57.5, 89.8], [60, 90], [62.5, 89.8], [65, 89], [67.5, 87.8], [70, 86]].map(([x, y]) => C(x, y, 1.5)).join("");
+
+  const art = {
+    // gull-point
+    "gull-point-margaret": BODY + P("M40 91L60 116L80 91") + P("M34 95L60 120M86 95L60 120") + NECK + EARS + HEAD +
+      P("M40 52C37 30 52 26 60 26C68 26 83 30 80 52C77 42 70 36 60 36C50 36 43 42 40 52Z", "f") + C(60, 23, 7, "f") + P("M55 21q5 4 10 0M47 34q6-5 13-5M73 34q-6-5-13-5") +
+      face("open", "stern", "flat") + P("M50 59q3 1.2 6 0M64 59q3 1.2 6 0M51 73q9 3 18 0") + C(41, 63, 1.6) + C(79, 63, 1.6) + C(60, 108, 2.6),
+    "gull-point-dev": BODY + P("M26 106C28 94 40 87 48 85M94 106C92 94 80 87 72 85") + P("M48 82L46 95L60 99L74 95L72 82") + P("M60 99V120M64 106h5") + NECK +
+      P("M44 86q16 15 32 0") + `<ellipse class="f" cx="43" cy="87" rx="4" ry="6.5"/><ellipse class="f" cx="77" cy="87" rx="4" ry="6.5"/>` + EARS + HEAD +
+      P("M40 49C38 23 82 23 80 49Z", "f") + P("M39 49h42v-7H39Z", "f") + P("M46 42v-8M53 42v-11M60 42v-12M67 42v-11M74 42v-8") + C(60, 22, 5, "f") +
+      P("M42 49q2.5 5 .5 9M78 49q-2.5 5-.5 9") + face("open", "worry", "") + `<ellipse cx="60" cy="70" rx="2.6" ry="2"/>`,
+    "gull-point-rosa": P("M40 50C36 70 38 90 32 98L46 91C44 80 43 66 44 54ZM80 50C84 70 82 90 88 98L74 91C76 80 77 66 76 54Z", "f") + BODY +
+      P("M53 87L45 101L53 105L49 120M67 87L75 101L67 105L71 120") + P("M52 81q8 4 16 0v8q-8 4-16 0Z", "f") + C(56, 110, 1.4, "k") + C(64, 110, 1.4, "k") + C(56, 117, 1.4, "k") + C(64, 117, 1.4, "k") +
+      NECK + EARS + HEAD + P("M44 44q8-4 16-2q8-2 16 2", "") +
+      P("M35 39C29 25 48 19 60 19C72 19 91 25 85 39Z", "f") + P("M37 39h46v6H37Z", "f") + P("M37 45q23 9 46 0q-23 4-46 0Z", "f") + P("M60 25v8M57 27h6M56.5 31q3.5 3.5 7 0") +
+      face("open", "stern", "smirk") + P("M47 62l3 3"),
+    "gull-point-hale": BODY + P("M52 87L44 104L52 108L48 120M68 87L76 104L68 108L72 120") + P("M53 86L57 92M67 86L63 92") +
+      P("M53 89L60 92.5L53 96ZM67 89L60 92.5L67 96Z", "f") + C(60, 92.5, 1.4, "k") + P("M77 107l8-1.5-1 4.5Z") + NECK + EARS + HEAD +
+      P("M40 50C38 32 50 28 62 28C74 28 82 34 80 50C78 42 74 38 66 37L52 38C46 40 42 44 40 50Z", "f") + P("M52 38q4-6 12-8M42 44l2-6M78 44l-2-6") +
+      BROWS.arch + C(53.5, 54, 5.5) + C(66.5, 54, 5.5) + P("M59 53.5q1-1.5 2 0M48 53l-6-1M72 53l6-1") + C(53.5, 54, 1.2, "k") + C(66.5, 54, 1.2, "k") + NOSE +
+      P("M52.5 67q3.8-3 7.5 0q3.7-3 7.5 0") + P("M53 71q7 11 14 0", "f"),
+    // dead-air
+    "dead-air-june": BODY + P("M53 87L60 101L67 87M45 91L52 120M75 91L68 120") + NECK + EARS + HEAD +
+      P("M38 67C33 40 42 28 60 28C78 28 87 40 82 67L75 67C77 56 77 47 73 43L47 43C43 47 43 56 45 67Z", "f") + P("M47 43q13 3 26 0M52 31q-3 5-4 11") +
+      P("M37 52C35 19 85 19 83 52") + `<rect class="f" x="33" y="47" width="8" height="13" rx="3"/><rect class="f" x="79" y="47" width="8" height="13" rx="3"/>` +
+      P("M37 60q1 12 15 11") + C(54, 71, 2.3, "k") + face("open", "calm", "") + P("M58 70h8"),
+    "dead-air-ray": BODY + P("M52 84L47 95L58 92M68 84L73 95L62 92") + `<rect x="70" y="101" width="13" height="11"/>` + P("M72 101v-4") + NECK +
+      P("M40 90q20 19 40 0") + `<ellipse class="f" cx="40" cy="88" rx="5" ry="8"/><ellipse class="f" cx="80" cy="88" rx="5" ry="8"/>` + EARS + HEAD +
+      P("M41 53C40 42 44 37 50 35L48 45C45 46 43 49 42 53ZM79 53C80 42 76 37 70 35L72 45C75 46 77 49 78 53Z", "f") + P("M52 35q8-2 16 0M54 38q6-1 12 0") +
+      `<g stroke-width="2.6">${P("M49 49h8M63 49h8")}</g>` + P("M50 54h6M64 54h6M50.5 57.5q3 1.5 6 0M63.5 57.5q3 1.5 6 0") + NOSE + P("M55 70.5q5-1.5 10 0") +
+      [[47, 66], [50, 70], [52, 74], [56, 76], [60, 77], [64, 76], [68, 74], [70, 70], [73, 66], [57, 73], [63, 73]].map(([x, y]) => C(x, y, .55, "k")).join(""),
+    "dead-air-della": P("M38 72C25 66 27 52 31 45C28 30 42 19 54 22C60 15 73 17 77 24C89 24 95 37 89 47C95 57 91 70 82 72C80 61 80 50 76 44C68 40 52 40 44 44C40 50 40 61 38 72Z", "f") +
+      P("M33 54q4-4 2-10M87 54q-4-4-2-10M49 27q7-4 13 0M66 24q7-2 11 3M35 64q3-3 3-7M85 64q-3-3-3-7") + BODY +
+      P("M52 85q8 7 16 0M55 89l-7 18M59 90l-2 19M48 107l6 2M57 109l4-1") + NECK + EARS + HEAD +
+      P("M44 44C50 38 70 38 76 44C72 40 66 37 60 38C54 37 48 40 44 44Z", "f") + C(41, 64, 4) + C(79, 64, 4) +
+      EYES.calm + P("M50.5 54.5l-2.5-2.5M69.5 54.5l2.5-2.5") + BROWS.arch + NOSE + P("M55 69q2.5-2 5 0q2.5-2 5 0q-5 4.5-10 0Z") + C(68, 64, .9, "k"),
+    "dead-air-gil": BODY + P("M50 84L40 90L48 102L44 105L53 120M70 84L80 90L72 102L76 105L67 120") + P("M53 86L57 92L60 90L63 92L67 86") +
+      P("M57.5 90h5l-1 3h-3Z", "f") + P("M58.5 93L56 98L60 113L64 98L61.5 93") + P("M77 108l7-2 1 4Z") + NECK + EARS + HEAD +
+      P("M40 50C38 30 50 23 62 24C74 24 83 32 80 50C78 44 76 40 72 38C66 34 54 34 48 38C44 40 42 44 40 50Z", "f") + P("M47 31q11-5 24-2M45 35q13-4 28-1") +
+      face("open", "arch", "grin") + P("M54 64.5q6-2.5 12 0"),
+    // bake-off
+    "bake-off-hattie": BODY + P("M50 87L46 104M70 87L74 104M46 104H74M46 104V120M74 104V120M52 112h16") + P("M54 87q6 4 12 0") +
+      `<circle cx="88" cy="103" r="7.5" stroke-dasharray="2.2 1.6"/>` + C(88, 103, 4.5) + P("M85 109l-3 10 4-2 1 3M91 109l3 10-4-2-1 3") + NECK + EARS + HEAD +
+      P("M39 57C34 46 38 32 48 30C52 24 68 24 72 30C82 32 86 46 81 57C79 49 76 45 70 43C62 45 56 45 50 43C44 45 41 49 39 57Z", "f") +
+      P("M42 41q3-4 6-1M49 34q3-4 6-1M59 31q3-4 6-1M68 34q3-4 6 0M75 41q3-3 4 1M44 49q-3-2-2-6M76 49q3-2 2-6") +
+      EYES.calm + BROWS.calm + NOSE + P("M50 58h7q-.5 4.5-3.5 4.5T50 58ZM63 58h7q-.5 4.5-3.5 4.5T63 58ZM57 59h6") + MOUTH.smile + P("M47 65q2 1.5 4 0M69 65q2 1.5 4 0"),
+    "bake-off-theo": BODY + P("M52 86q8 5 16 0") + P("M48 100H72V120M48 100V120M48 100L52 88M72 100L68 88") + P("M54 108h12v8H54Z") +
+      P("M58 108v-5M56.5 103q1.5-7 3 0M62 108v-5M60.5 103q1.5-7 3 0") + NECK + EARS + HEAD +
+      P("M40 50C36 40 40 28 48 28L50 22L56 27L61 20L65 27L71 23L72 30C80 32 84 42 80 50C78 44 74 40 68 40L62 44L56 40L50 43C45 44 42 46 40 50Z", "f") +
+      face("wide", "raised", "") + P("M55.5 69.5q4.5 3 9 0") + [[50, 61], [52.5, 63], [55, 61], [65, 61], [67.5, 63], [70, 61]].map(([x, y]) => C(x, y, .7, "k")).join(""),
+    "bake-off-dot": BODY + P("M53 87L45 100L52 104L48 120M67 87L75 100L68 104L72 120") + P("M36 96L90 120M29 104L72 120") +
+      P("M57 105l1.5 3 3.3.4-2.4 2.3.6 3.3-3-1.6-3 1.6.6-3.3-2.4-2.3 3.3-.4Z") + pearls + NECK + EARS + HEAD +
+      P("M38 55C33 36 44 23 60 23C76 23 87 36 82 55C80 46 76 42 72 40C66 44 54 44 48 40C44 42 40 46 38 55Z", "f") + P("M46 31q12-7 26 0M43 39q5-6 12-7") +
+      C(41.5, 62, 1.8) + C(78.5, 62, 1.8) + face("open", "calm", "grin"),
+    "bake-off-celeste": BODY + P("M52 85h16v5H52Z", "f") + P("M66 90V120M52 90L44 120") + C(60, 98, 1.5) + C(72, 98, 1.5) + C(60, 108, 1.5) + C(72, 108, 1.5) +
+      C(60, 118, 1.5) + C(72, 118, 1.5) + P("M86 102l3-9M88.5 93l1 -3") + NECK + EARS + HEAD +
+      C(60, 21, 8.5, "f") + P("M60 16.5a4.5 4.5 0 1 1-4.5 4.5M57 26q3 1 6 0") +
+      P("M40 52C38 32 50 27 60 27C70 27 82 32 80 52C78 42 72 36 60 36C50 36 42 42 40 52Z", "f") + P("M46 34q14-6 28 0M42 44q4-6 9-8M78 44q-4-6-9-8") +
+      P("M41 61v5M79 61v5") + C(41, 68.5, 1.9, "k") + C(79, 68.5, 1.9, "k") +
+      P("M50.5 54.5q3-2.2 6 0M63.5 54.5q3-2.2 6 0M50 53.4h7M63 53.4h7") + P("M49 49q4-4.5 8-1M63 47q4-5 8 0") + NOSE + P("M55 69.5q5.5 .5 10-1.5"),
+    operator: BODY + P("M54 86q6 4 12 0M60 90l-6 6h12Z") + P("M44 96L60 99L76 96") + P("M60 99V84") + P("M54.5 80h11l-2.5 6h-6Z", "f") + NECK + EARS + HEAD +
+      P("M41 52C38 64 40 74 44 82M79 52C82 64 80 74 76 82M41 60q-3 3-1 7M79 60q3 3 1 7") +
+      P("M40 50C38 38 44 30 52 30L68 30C76 30 82 38 80 50C76 42 70 38 60 38C50 38 44 42 40 50Z", "f") + C(48, 31, 7, "f") + C(72, 31, 7, "f") + P("M48 27a3 3 0 1 0 3 4M72 27a3 3 0 1 1-3 4") +
+      P("M37 55C35 22 85 22 83 55") + C(38.5, 57, 4.5, "f") + face("open", "arch", "smile"),
+    // case headers
+    "case-gull-point": P("M50 104L54 46H66L70 104Z") + P("M51.2 86H68.8M52.4 68H67.6M57 104v-8a3 3 0 0 1 6 0v8") + P("M49 46H71M52 46V40H68V46M54 40V30H66V40M58 30V40M62 30V40M52 30L60 22L68 30ZM60 22V18") +
+      P("M69 32L106 22M69 38L106 48M51 32L14 22M51 38L14 48") + P("M6 111q7-5 14 0t14 0t14 0t14 0t14 0t14 0t14 0t14 0") + P("M34 104q7-8 15-4M71 104q8-10 17-2") + P("M86 64q3-3 6 0q3-3 6 0M24 60q2.5-2.5 5 0q2.5-2.5 5 0"),
+    "case-dead-air": `<rect x="45" y="16" width="30" height="46" rx="15"/>` + P("M50 27h20M47 33h26M47 39h26M47 45h26M50 51h20") + P("M39 42v6a21 21 0 0 0 42 0v-6M60 69V100M46 106h28l-3-6H49Z") +
+      P("M29 31a30 30 0 0 0 0 30M20 25a41 41 0 0 0 0 42M91 31a30 30 0 0 1 0 30M100 25a41 41 0 0 1 0 42"),
+    "case-bake-off": P("M20 76h80M56 76v18h8V76M42 102h36q-4-8-18-8t-18 8Z") +
+      P("M30 76V62M90 76V62M30 62q2.5-3 5 0t5 0t5 0t5 0t5 0t5 0t5 0t5 0t5 0t5 0t5 0t5 0") + P("M35 66v10M41 66v10M47 66v10M53 66v10M59 66v10M65 66v10M71 66v10M77 66v10M85 66v10") +
+      `<ellipse cx="48" cy="55" rx="8" ry="3.5"/><ellipse cx="70" cy="54" rx="8" ry="3.5"/>` + P("M48 51.5v7M42 55h12M70 50.5v7M64 54h12") +
+      `<circle cx="88" cy="28" r="9" stroke-dasharray="2.4 1.8"/><circle cx="88" cy="28" r="5"/>` + P("M84 36l-4 14 5-3 2 4M92 36l4 14-5-3-2 4") + P("M30 30q4-10 0-18M38 34q4-10 0-18"),
+  };
+  const svg = (key) => (art[key] ? `<svg class="art" viewBox="0 0 120 120" aria-hidden="true">${art[key]}</svg>` : "");
+  function portrait(holder, url, key, alt) {
+    if (url) {
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = alt;
+      img.onerror = () => (holder.innerHTML = svg(key));
+      holder.replaceChildren(img);
+    } else holder.innerHTML = svg(key);
+  }
 
   async function loadCase(caseId) {
     const res = await fetch(caseId ? `/case.json?case=${encodeURIComponent(caseId)}` : "/case.json");
     const theCase = await res.json();
     loadedCase = theCase.id;
     document.getElementById("title").textContent = theCase.title.toLowerCase();
+    document.getElementById("nb-case").textContent = theCase.title.toLowerCase();
     document.title = `${theCase.title} | Dial-a-Mystery`;
+    const caseArt = document.getElementById("case-art");
+    caseArt.innerHTML = svg(`case-${theCase.id}`);
+    caseArt.style.setProperty("--case", caseColors[theCase.id] ?? "#1ba1e2");
+    portrait(document.getElementById("op-portrait"), theCase.operatorPortrait, "operator", "The operator");
     names = { operator: "Operator" };
+    colors = { operator: "#647687" };
     clueNotes = {};
+    clueFrom = {};
+    totalClues = 0;
     tiles.replaceChildren();
     const digits = theCase.suspects.map((s) => s.digit);
     document.getElementById("key-range").textContent = digits.length > 1 ? `${digits[0]}-${digits.at(-1)}` : digits[0];
     theCase.suspects.forEach((s, i) => {
       names[s.id] = s.name;
+      colors[s.id] = palette[i % palette.length];
       const el = document.createElement("div");
       el.className = "tile";
       el.id = `tile-${s.id}`;
-      el.style.setProperty("--tile", palette[i % palette.length]);
-      el.innerHTML = `<div class="digit"></div><div class="live-tag">ON THE LINE</div><div class="name"></div><div class="role"></div><div class="clues"></div>`;
+      el.style.setProperty("--tile", colors[s.id]);
+      el.innerHTML = `<div class="portrait"></div><div class="digit"></div><div class="live-tag"><span class="bars"><i></i><i></i><i></i><i></i></span>ON THE LINE</div>` +
+        `<div class="info"><div class="name"></div><div class="role"></div><div class="clues"></div></div>`;
+      portrait(el.querySelector(".portrait"), s.portrait, `${theCase.id}-${s.id}`, s.name);
       el.querySelector(".digit").textContent = s.digit;
       el.querySelector(".name").textContent = s.name;
       el.querySelector(".role").textContent = s.role;
@@ -120,14 +371,35 @@
         dot.dataset.clue = c.id;
         el.querySelector(".clues").append(dot);
         clueNotes[c.id] = c.note;
+        clueFrom[c.id] = s;
+        totalClues += 1;
       }
       tiles.append(el);
     });
+    emptyNotebook();
   }
 
-  function line(cls, who, text) {
+  function emptyNotebook() {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = "Nothing yet. Clues land here as the suspects let them slip.";
+    notebook.replaceChildren(li);
+    countClues();
+  }
+  function countClues() {
+    const found = notebook.querySelectorAll("li:not(.empty)").length;
+    document.getElementById("clue-count").textContent = `${found} of ${totalClues} clues`;
+  }
+  function setStatus(text, on) {
+    const st = document.getElementById("status");
+    st.textContent = text;
+    st.classList.toggle("on", on);
+  }
+
+  function line(cls, who, text, speaker) {
     const li = document.createElement("li");
     li.className = cls;
+    if (speaker && colors[speaker]) li.style.setProperty("--c", colors[speaker]);
     const w = document.createElement("div"); w.className = "who"; w.textContent = who;
     const t = document.createElement("div"); t.textContent = text;
     li.append(w, t); log.append(li); log.scrollTop = log.scrollHeight;
@@ -140,10 +412,11 @@
   let currentDone = true;
   function reset() {
     log.replaceChildren();
-    document.getElementById("notebook").replaceChildren();
-    document.querySelectorAll(".tile").forEach((t) => t.classList.remove("live", "met"));
+    emptyNotebook();
+    document.querySelectorAll(".tile, .op").forEach((t) => t.classList.remove("live", "met"));
     document.querySelectorAll("[data-clue]").forEach((c) => c.classList.remove("on"));
     const v = document.getElementById("verdict"); v.textContent = ""; v.className = "";
+    const st = document.getElementById("stamp"); st.textContent = ""; st.className = "stamp";
     waits = [];
     document.getElementById("latency").textContent = "";
     document.getElementById("score").classList.remove("show");
@@ -192,6 +465,7 @@
       currentDone = false;
       if (e.caseId && e.caseId !== loadedCase) await loadCase(e.caseId);
       reset();
+      setStatus("call in progress", true);
     }
     if (e.kind === "latency") {
       waits.push(e.ms);
@@ -204,21 +478,39 @@
     }
     if (e.kind === "hungup") {
       currentDone = true;
+      document.querySelectorAll(".tile, .op").forEach((t) => t.classList.remove("live"));
+      setStatus("call ended", false);
       line("sys", "switchboard", "Call ended. The board shows the next call when it starts.");
       return;
     }
     if (e.kind === "connected") {
-      document.querySelectorAll(".tile").forEach((t) => t.classList.toggle("live", t.id === `tile-${e.speaker}`));
+      document.querySelectorAll(".tile, .op").forEach((t) => t.classList.toggle("live", t.id === `tile-${e.speaker}`));
       document.getElementById(`tile-${e.speaker}`)?.classList.add("met");
       line("sys", "switchboard", `Connected to ${names[e.speaker] ?? e.speaker}`);
     } else if (e.kind === "heard") line("heard", "detective", e.text);
-    else if (e.kind === "said") line("said", names[e.speaker] ?? e.speaker, e.text);
+    else if (e.kind === "said") line("said", names[e.speaker] ?? e.speaker, e.text, e.speaker);
     else if (e.kind === "clue") {
       document.querySelector(`[data-clue="${e.clueId}"]`)?.classList.add("on");
-      const li = document.createElement("li"); li.textContent = clueNotes[e.clueId];
-      document.getElementById("notebook").append(li);
+      notebook.querySelector(".empty")?.remove();
+      notebook.querySelectorAll(".fresh").forEach((li) => li.classList.remove("fresh"));
+      const li = document.createElement("li");
+      li.className = "fresh";
+      const from = clueFrom[e.clueId];
+      if (from) {
+        const tag = document.createElement("span");
+        tag.className = "from";
+        tag.textContent = from.digit;
+        tag.title = from.name;
+        li.style.setProperty("--c", colors[from.id]);
+        li.append(tag);
+      }
+      li.append(clueNotes[e.clueId] ?? e.clueId);
+      notebook.append(li);
+      const page = notebook.closest(".page");
+      page.scrollTop = page.scrollHeight;
+      countClues();
       line("clue", "new clue", clueNotes[e.clueId]);
-    } else if (e.kind === "nudge") line("nudge", names[e.speaker] ?? e.speaker, e.text);
+    } else if (e.kind === "nudge") line("nudge", names[e.speaker] ?? e.speaker, e.text, e.speaker);
     else if (e.kind === "ended" && e.score) {
       const s = e.score;
       const box = document.getElementById("score");
@@ -232,11 +524,17 @@
         }),
       );
       box.classList.add("show");
+      log.scrollTop = log.scrollHeight;
       void loadLeaders();
     } else if (e.kind === "accused") {
       const v = document.getElementById("verdict");
       v.textContent = e.correct ? `case closed: ${names[e.speaker]}` : `wrong: ${names[e.speaker]} is innocent`;
       v.className = e.correct ? "win" : "lose";
+      const st = document.getElementById("stamp");
+      st.textContent = e.correct ? "case closed" : "unsolved";
+      st.className = `stamp ${v.className}`;
+      log.scrollTop = log.scrollHeight;
+      setStatus(e.correct ? "case closed" : "case unsolved", false);
     }
   }
 </script>

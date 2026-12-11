@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WebSocket } from "ws";
-import { startServer } from "../src/server.ts";
+import { portraitUrl, startServer } from "../src/server.ts";
 import { ScriptedBrain } from "./helpers.ts";
 
 test("TwiML points ConversationRelay at the relay socket, and the socket speaks the protocol", async () => {
@@ -107,6 +107,27 @@ test("the webhook picks a case, and the call plays the case named in its setup p
     assert.match(got[1].token, /Ray, control room/);
   } finally {
     ws?.close();
+    wss.close();
+    http.close();
+  }
+});
+
+test("portraits: case.json names each suspect's portrait file when there is one, and the route serves only plain image names", async () => {
+  assert.equal(portraitUrl(["bake-off-celeste.jpg", "operator.png"], "bake-off-celeste"), "/portraits/bake-off-celeste.jpg");
+  assert.equal(portraitUrl(["bake-off-celeste.jpg", "operator.png"], "operator"), "/portraits/operator.png");
+  assert.equal(portraitUrl(["bake-off-celeste.jpg"], "bake-off-theo"), null);
+
+  const { http, wss } = startServer({ brain: new ScriptedBrain([]), publicHost: "example.ngrok.app" }, 0);
+  await new Promise((r) => http.once("listening", r));
+  const port = (http.address() as { port: number }).port;
+  try {
+    const json = await (await fetch(`http://127.0.0.1:${port}/case.json?case=bake-off`)).json();
+    assert.ok("operatorPortrait" in json);
+    for (const s of json.suspects) assert.ok(s.portrait === null || s.portrait === `/portraits/bake-off-${s.id}.jpg` || /^\/portraits\/bake-off-[a-z]+\.(png|webp)$/.test(s.portrait));
+    assert.equal((await fetch(`http://127.0.0.1:${port}/portraits/nobody-here.jpg`)).status, 404);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/portraits/..%2Fsrc%2Fserver.ts`)).status, 404);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/portraits/x.svg`)).status, 404);
+  } finally {
     wss.close();
     http.close();
   }
