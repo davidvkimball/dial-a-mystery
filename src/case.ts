@@ -66,6 +66,15 @@ export function welcome(c: Case, detective?: string): string {
     `Just tell me who you want to talk to${keys}. Zero for me, star for your notebook, pound to accuse.`;
 }
 
+/** The greeting for a caller picking up an unfinished case: no briefing, just where they stand. */
+export function welcomeBack(c: Case, detective: string, clues: number): string {
+  const roster = [...c.briefing.matchAll(/Press (\d) for ([^.]+)/g)].map(([, digit, who]) => `${digit} for ${who}`);
+  const keys = roster.length ? `, or press ${roster.join(", ")}` : "";
+  const notes = clues ? `Your notebook still has ${clues} ${clues === 1 ? "clue" : "clues"}, and the case board on your screen shows them.` : "Your notebook is still empty, and the case board on your screen is ready.";
+  return `Dial-a-Mystery. Welcome back, ${detective}. ${c.title}, right where you left it. ${notes} ` +
+    `Tell me who you want to talk to next${keys}. Zero for me, star for your notebook, pound to accuse.`;
+}
+
 const g = (voice: string, language = "en-US"): Voice => ({ provider: "Google", voice, language });
 
 export const lighthouseCase: Case = {

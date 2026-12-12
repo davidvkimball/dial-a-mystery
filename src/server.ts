@@ -1,12 +1,13 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile, readdir } from "node:fs/promises";
 import { WebSocketServer, type WebSocket } from "ws";
-import { welcome, type Case } from "./case.ts";
+import { welcome, type Case, welcomeBack } from "./case.ts";
 import { previewEvents } from "./preview.ts";
-import { findCase } from "./cases.ts";
+import { cases, findCase } from "./cases.ts";
 import { Game, type GameEvent, type Inbound } from "./game.ts";
 import type { Brain } from "./brain.ts";
 import { Leaders, codeName } from "./leaders.ts";
+import { Progress } from "./progress.ts";
 import { busyTwiml, checkRelayToken, issueRelayToken, validTwilioRequest } from "./guard.ts";
 import { DailyCap, MAX_CODE_TRIES, askCodeTwiml, closedTodayTwiml, codeHeard, wrongCodeTwiml } from "./gate.ts";
 
@@ -14,12 +15,12 @@ function escapeXml(s: string): string {
   return s.replace(/[<>&"']/g, (ch) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[ch]!);
 }
 
-export function twiml(c: Case, wsUrl: string, actionUrl?: string, detective?: string): string {
+export function twiml(c: Case, wsUrl: string, actionUrl?: string, detective?: string, resumedClues?: number): string {
   const v = c.operatorVoice;
   return (
     `<?xml version="1.0" encoding="UTF-8"?>` +
     `<Response><Connect${actionUrl ? ` action="${escapeXml(actionUrl)}"` : ""}>` +
-    `<ConversationRelay url="${escapeXml(wsUrl)}" welcomeGreeting="${escapeXml(welcome(c, detective))}" ` +
+    `<ConversationRelay url="${escapeXml(wsUrl)}" welcomeGreeting="${escapeXml(resumedClues !== undefined && detective ? welcomeBack(c, detective, resumedClues) : welcome(c, detective))}" ` +
     `ttsProvider="${v.provider}" voice="${v.voice}" language="${v.language}" ` +
     `dtmfDetection="true" interruptible="any" welcomeGreetingInterruptible="any" ` +
     // Speech recognition hints: the suspects' names, so "Hale" is not heard as "hail".
@@ -59,7 +60,9 @@ export interface ServerOptions {
   twilioAuthToken?: string;
   /** Most calls at once (MAX_CALLS, default 3). Extra callers hear a busy message. */
   maxCalls?: number;
-  /** Longest call in ms (MAX_CALL_MINUTES, default 20 minutes). Then the operator says goodbye. */
+  /** Unfinished cases by caller, so a caller who runs out of time can call back and carry on. Defaults to in-memory. */
+  progress?: Progress;
+  /** Longest call in ms (MAX_CALL_MINUTES, default 30 minutes). Then the operator says goodbye, and the case keeps for a callback. */
   maxCallMs?: number;
   /** Judges' code (CALL_CODE): callers type or say it before the case starts. Unset means no code. */
   callCode?: string;
@@ -83,6 +86,8 @@ async function readForm(req: IncomingMessage): Promise<Record<string, string>> {
  * mid-call catches up straight away.
  */
 class Board {
+  /** The detective name shown for a call. */
+  nameOf: (callId: string) => string = codeName;
   private clients = new Set<ServerResponse>();
   // Events per call, so a board opened mid-call (or reconnecting) replays whole calls,
   // even when several calls run at once. Ended calls are dropped after a while; the
@@ -98,7 +103,7 @@ class Board {
     res.on("close", () => this.clients.delete(res));
   }
   push(callId: string, caseId: string, e: GameEvent) {
-    const data = `data: ${JSON.stringify({ callId, caseId, ...e, name: codeName(callId) })}\n\n`;
+    const data = `data: ${JSON.stringify({ callId, caseId, ...e, name: this.nameOf(callId) })}\n\n`;
     let call = this.calls.get(callId);
     if (!call) {
       call = { events: [], endedAt: null };
@@ -119,12 +124,19 @@ class Board {
 }
 
 export function startServer(opts: ServerOptions, port = Number(process.env.PORT || 8080)) {
-  const defaultCase = opts.case ?? findCase(process.env.CASE);
+  // Looked up per call, so CASE=daily really changes each day without a restart.
+  const caseSetting = process.env.CASE;
+  const defaultCase = () => opts.case ?? findCase(caseSetting);
+  const progress = opts.progress ?? new Progress();
+  // Detective names carried over from an earlier call on the same case (CallSid -> name).
+  const carried = new Map<string, string>();
+  const nameOf = (callId: string) => carried.get(callId) ?? codeName(callId);
   const board = new Board();
+  board.nameOf = nameOf;
   const leaders = opts.leaders ?? new Leaders();
   const authToken = opts.twilioAuthToken;
   const maxCalls = opts.maxCalls ?? 3;
-  const maxCallMs = opts.maxCallMs ?? 20 * 60_000;
+  const maxCallMs = opts.maxCallMs ?? 30 * 60_000;
   let activeCalls = 0;
   const callCode = opts.callCode?.replace(/\D/g, "") || undefined;
   const dailyCap = new DailyCap(opts.maxCallsPerDay ?? 100);
@@ -159,7 +171,7 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
         return;
       }
       res.writeHead(200, { "content-type": "text/xml" });
-      const voice = findCase(url.searchParams.get("case"), defaultCase).operatorVoice;
+      const voice = findCase(url.searchParams.get("case"), defaultCase()).operatorVoice;
       if (callCode && url.searchParams.has("tries")) {
         // What the caller typed or said for the code, so a miss can be traced (never the code itself).
         const how = form.SpeechResult !== undefined ? `said "${form.SpeechResult}" (confidence ${form.Confidence ?? "?"})` : form.Digits ? "typed" : "no answer";
@@ -211,7 +223,12 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
         relay += `?token=${token}`;
       }
       // The caller's detective name comes from the CallSid, the same name the board and leaderboard use.
-      res.end(twiml(findCase(url.searchParams.get("case"), defaultCase), relay, `https://${host}/ended`, form.CallSid ? codeName(form.CallSid) : undefined));
+      // A caller with an unfinished case picks it up, even if today's case has changed since.
+      const saved = progress.get(form.From);
+      const resumeCase = saved ? cases.find((c) => c.id === saved.caseId) : undefined;
+      if (resumeCase && form.CallSid) carried.set(form.CallSid, saved!.name);
+      const callCase = resumeCase ?? findCase(url.searchParams.get("case"), defaultCase());
+      res.end(twiml(callCase, relay, `https://${host}/ended`, form.CallSid ? nameOf(form.CallSid) : undefined, resumeCase ? saved!.found.length : undefined));
       return;
     }
     if (url.pathname === "/ended") {
@@ -239,11 +256,11 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
     }
     if (url.pathname === "/preview.json") {
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ events: previewEvents(findCase(url.searchParams.get("case"), defaultCase)) }));
+      res.end(JSON.stringify({ events: previewEvents(findCase(url.searchParams.get("case"), defaultCase())) }));
       return;
     }
     if (url.pathname === "/case.json") {
-      const theCase = findCase(url.searchParams.get("case"), defaultCase);
+      const theCase = findCase(url.searchParams.get("case"), defaultCase());
       const files = await portraitFiles();
       res.writeHead(200, { "content-type": "application/json" });
       res.end(
@@ -346,9 +363,10 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
     for (const t of [timer, hardStop, heartbeat]) t.unref?.();
     ws.on("error", (err) => console.error("relay socket error:", err.message));
     // The game starts on the setup message, which carries the caseId <Parameter> from the TwiML.
-    let caseOfCall = defaultCase.id;
+    let caseOfCall = defaultCase().id;
+    let from: string | undefined;
     const start = (caseId?: unknown) => {
-      const theCase = findCase(typeof caseId === "string" ? caseId : undefined, defaultCase);
+      const theCase = findCase(typeof caseId === "string" ? caseId : undefined, defaultCase());
       caseOfCall = theCase.id;
       const g = new Game(theCase, opts.brain, {
         send: (msg) => {
@@ -357,7 +375,7 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
         onEvent: (e) => board.push(callId, theCase.id, e),
         // The name comes from the call's id at verdict time (the CallSid once setup has arrived).
         placeOnBoard: (score) => {
-          const name = codeName(callId);
+          const name = nameOf(callId);
           const place = leaders.add({ name, caseId: theCase.id, caseTitle: theCase.title, points: score.points, rank: score.rank, solved: score.solved });
           return { name, place };
         },
@@ -374,10 +392,18 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
       if (msg.type === "setup") {
         if (typeof msg.callSid === "string") callId = msg.callSid;
         const params = msg.customParameters as Record<string, unknown> | undefined;
+        if (typeof msg.from === "string") from = msg.from;
         if (!game) {
           game = start(params?.caseId);
-          // Same words the TwiML greeting spoke, so the game's memory matches what the caller heard.
-          game.begin(welcome(findCase(typeof params?.caseId === "string" ? params.caseId : undefined, defaultCase), typeof msg.callSid === "string" ? codeName(msg.callSid) : undefined));
+          const saved = progress.get(from);
+          if (saved && saved.caseId === game.case.id) {
+            carried.set(callId, saved.name);
+            game.restore(saved);
+            game.begin(welcomeBack(game.case, saved.name, game.found.size));
+          } else {
+            // Same words the TwiML greeting spoke, so the game's memory matches what the caller heard.
+            game.begin(welcome(game.case, typeof msg.callSid === "string" ? nameOf(msg.callSid) : undefined));
+          }
         }
         return;
       }
@@ -391,8 +417,15 @@ export function startServer(opts: ServerOptions, port = Number(process.env.PORT 
       clearTimeout(hardStop);
       clearInterval(heartbeat);
       game?.hangUp();
-      // Lets the case board stop following this call and pick up the next one.
-      if (game) board.push(callId, caseOfCall, { kind: "hungup" });
+      if (game) {
+        // A verdict closes the case; otherwise keep where the caller got to, so they can call back and carry on.
+        if (game.resolved) progress.clear(from);
+        else if (game.found.size || game.questioned.size)
+          progress.save(from, { caseId: game.case.id, found: [...game.found], questioned: [...game.questioned], elapsedMs: game.elapsedMs(), name: nameOf(callId) });
+        // Lets the case board stop following this call and pick up the next one.
+        board.push(callId, caseOfCall, { kind: "hungup" });
+      }
+      carried.delete(callId);
     });
   });
 
@@ -413,6 +446,7 @@ if (import.meta.main) {
     recordCalls: process.env.RECORD_CALLS === "1",
     maxCallsPerDay: process.env.MAX_CALLS_PER_DAY ? Number(process.env.MAX_CALLS_PER_DAY) : undefined,
     leaders: new Leaders(process.env.LEADERBOARD_FILE || undefined),
+    progress: new Progress(process.env.PROGRESS_FILE || new URL("../data/progress.json", import.meta.url).pathname),
   });
   console.log(`Dial-a-Mystery listening on :${port}. Point your Twilio number's voice webhook at https://<host>/twiml`);
   if (!process.env.TWILIO_AUTH_TOKEN) console.log("TWILIO_AUTH_TOKEN is not set: requests are not checked. Set it before sharing the number publicly.");

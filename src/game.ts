@@ -196,7 +196,9 @@ export class Game {
   private lastHeardTurn: Turn | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private nudges = 0;
-  private readonly startedAt: number;
+  private startedAt: number;
+  /** The case reached a verdict on this call (right or wrong). */
+  resolved = false;
   readonly questioned = new Set<string>();
 
   constructor(c: Case, brain: Brain, opts: GameOptions) {
@@ -221,7 +223,22 @@ export class Game {
     // Tell the board the operator is reading the briefing now, so it can show the story as she tells it.
     this.emit({ kind: "connected", speaker: "operator" });
     this.emit({ kind: "said", speaker: "operator", text: welcomeGreeting });
+    // A caller picking up an unfinished case: put their earlier clues back in the board's notebook.
+    for (const s of this.case.suspects) for (const cl of s.clues) if (this.found.has(cl.id)) this.emit({ kind: "clue", speaker: s.id, clueId: cl.id });
     this.armIdle(welcomeGreeting);
+  }
+
+  /** Pick up an unfinished case from an earlier call: its clues, who was questioned, and the time already spent. */
+  restore(p: { found: string[]; questioned: string[]; elapsedMs: number }) {
+    const clueIds = new Set(this.case.suspects.flatMap((s) => s.clues.map((c) => c.id)));
+    for (const id of p.found) if (clueIds.has(id)) this.found.add(id);
+    for (const id of p.questioned) if (this.case.suspects.some((s) => s.id === id)) this.questioned.add(id);
+    this.startedAt = this.now() - Math.max(0, p.elapsedMs || 0);
+  }
+
+  /** Time spent on this case so far, including earlier calls. */
+  elapsedMs(): number {
+    return this.now() - this.startedAt;
   }
 
   /** The call has run as long as the server allows: say goodbye in the operator's voice and hang up. */
@@ -284,6 +301,7 @@ export class Game {
   /** Speak a closing line, then hang up once it has had time to play. */
   private finish(closing: string, handoff: Record<string, unknown>, score?: Score, kind: "said" | "nudge" = "said") {
     this.ended = true;
+    if (score) this.resolved = true;
     this.cancelInflight();
     this.clearIdle();
     // The verdict and score play through even if the caller cheers over them.
