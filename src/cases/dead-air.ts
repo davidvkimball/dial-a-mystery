@@ -16,6 +16,19 @@ export const deadAirCase: Case = {
   culpritId: "gil",
   victim: "Lou Castell",
   escape: "the real killer is already halfway to the state line.",
+  scenes: [
+    { phrase: "Night Owl show on 1340 AM", image: "dead-air-radio.jpg", caption: "The Night Owl show on 1340 AM" },
+    { phrase: "Three minutes of dead air", image: "dead-air-console.jpg", caption: "Three minutes of dead air" },
+    { phrase: "slumped over his microphone", image: "dead-air-mic.jpg", caption: "Host Lou Castell, slumped over his microphone" },
+    { phrase: "coffee was poisoned", image: "dead-air-coffee.jpg", caption: "His coffee was poisoned" },
+    { phrase: "big announcement", image: "dead-air-onair.jpg", caption: "Lou had promised listeners a big announcement at one fifteen" },
+    { phrase: "the station's books", image: "dead-air-ledger.jpg", caption: "Lou found the station's books" },
+    { phrase: "paid in cash", image: "dead-air-cash.jpg", caption: "Sponsor money paid in cash, and pocketed by Gil" },
+    { phrase: "read the ledger on the air", image: "dead-air-mic.jpg", caption: "Lou was going to read the ledger on the air" },
+    { phrase: "diner coffee", image: "dead-air-diner.jpg", caption: "Gil brought him a diner coffee, laced with poison" },
+    { phrase: "parked down the street", image: "dead-air-car.jpg", caption: "Then he parked down the street to wait" },
+    { phrase: "answered on the first ring", image: "dead-air-phone.jpg", caption: "Which is why he answered on the first ring" },
+  ],
   solution:
     "Gil Mercer did it. Lou found the station's books: sponsor money paid in cash and pocketed by Gil. " +
     "Lou was going to read the ledger on the air at one fifteen. At ten to one Gil brought him a diner coffee, " +

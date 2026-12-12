@@ -90,6 +90,17 @@ export const lighthouseCase: Case = {
   culpritId: "hale",
   victim: "Walter Finch",
   escape: "the real killer just walked onto the morning ferry.",
+  scenes: [
+    { phrase: "Gull Point lighthouse", image: "gull-point-lighthouse.jpg", caption: "The Gull Point lighthouse, last night" },
+    { phrase: "bottom of the tower stairs", image: "gull-point-stairs.jpg", caption: "Walter Finch was found at the bottom of the tower stairs" },
+    { phrase: "lamp went dark", image: "gull-point-lamp.jpg", caption: "The lamp went dark at eleven fifteen" },
+    { phrase: "storm cut the ferry", image: "gull-point-ferry.jpg", caption: "The storm cut the ferry, and four people were stuck on the island" },
+    { phrase: "Walter's logbook", image: "gull-point-logbook.jpg", caption: "Walter's logbook" },
+    { phrase: "1890 shipwreck treasure", image: "gull-point-wreck.jpg", caption: "Proof the famous 1890 shipwreck treasure was a hoax" },
+    { phrase: "climbed the tower at eleven", image: "gull-point-stairs.jpg", caption: "Hale climbed the tower at eleven, argued, and pushed Walter" },
+    { phrase: "cut the lamp", image: "gull-point-lamp.jpg", caption: "Then he cut the lamp so the ferry could not return" },
+    { phrase: "dried his wet coat", image: "gull-point-coat.jpg", caption: "Long enough to dry his wet coat" },
+  ],
   solution:
     "Professor Hale did it. He found Walter's logbook proving the famous 1890 shipwreck treasure was a hoax, " +
     "which would end the book deal Hale had already spent. He climbed the tower at eleven, argued, and pushed Walter. " +
