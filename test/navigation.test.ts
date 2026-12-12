@@ -27,6 +27,26 @@ test("from a suspect, asking for the operator or another suspect by voice puts y
   assert.equal(brain.calls.length, 0, "navigation never waits on the model");
 });
 
+test("asking to accuse from any line goes straight to the accusation, and a name in the same breath settles it", async () => {
+  const { brain, game } = setup();
+  await game.handle({ type: "dtmf", digit: "1" });
+  await game.handle({ type: "prompt", voicePrompt: "Operator, I'm ready to make an accusation.", last: true } as never);
+  assert.ok(game.accusing, "not a plain transfer to the operator");
+  await game.handle({ type: "dtmf", digit: "0" });
+  await game.handle({ type: "prompt", voicePrompt: "My accusation is it was Professor Hale.", last: true } as never);
+  assert.ok(game.ended);
+  await game.handle({ type: "dtmf", digit: "1" }).catch(() => {});
+  assert.equal(brain.calls.length, 0, "never waits on the model");
+});
+
+test("a suspect asked about accusations is still just asked", async () => {
+  const { brain, game } = setup();
+  await game.handle({ type: "dtmf", digit: "1" });
+  await game.handle({ type: "prompt", voicePrompt: "Did anyone accuse you of anything?", last: true } as never);
+  assert.equal(game.accusing, false);
+  assert.equal(brain.calls.length, 1);
+});
+
 test("a suspect mentioning someone is not a transfer: only a request to talk moves the call", async () => {
   const { brain, game } = setup();
   await game.handle({ type: "dtmf", digit: "1" });

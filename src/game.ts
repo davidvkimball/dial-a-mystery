@@ -498,6 +498,26 @@ export class Game {
     const said = text.trim();
     if (!said) return;
     this.emit({ kind: "heard", speaker: this.speaker, text: said });
+    // "Operator, I'm ready to make an accusation" or "my accusation is it was Celeste" goes straight to the
+    // accusation, from any line. A suspect named after the accusation word is the accusation itself.
+    // From a suspect, only the caller's own intent counts: "did anyone accuse you?" is a question for them.
+    {
+      const lower = said.toLowerCase().replace(/[\u2018\u2019]/g, "'");
+      const word = /\b(accus\w*|name the killer)\b/.exec(lower);
+      const intent = this.speaker === "operator" ||
+        /^(operator|switchboard)\b/.test(lower) ||
+        /\b(i'm|i am|i'd|i would|i want|i wanna|i have|i've|i accuse|let me|ready to|my accusation)\b/.test(lower.slice(0, word?.index ?? 0) + (word?.[0] ?? ""));
+      if (word && intent && !/\b(not yet|never ?mind)\b/.test(lower)) {
+        const named = suspectNamedIn(this.case, lower.slice(word.index + word[0].length));
+        if (named) {
+          this.cancelInflight();
+          this.toOperator();
+          this.setVoice(this.case.operatorVoice);
+          return this.accuse(named);
+        }
+        return this.startAccusation();
+      }
+    }
     // From a suspect's line, the caller can ask for the operator or anyone else by voice,
     // without knowing to press zero.
     if (this.speaker !== "operator") {
